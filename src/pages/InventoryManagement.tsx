@@ -9,6 +9,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { InventoryOverview } from "@/components/inventory/InventoryOverview";
 import { PartRequestsInbox } from "@/components/inventory/PartRequestsInbox";
 import { StockMovementsPanel } from "@/components/inventory/StockMovementsPanel";
+import { InventoryReportsPanel } from "@/components/inventory/InventoryReportsPanel";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -112,7 +113,7 @@ const InventoryManagement = () => {
   // Update tab when URL params change
   useEffect(() => {
     const tabFromUrl = tabParam(searchParams.get("tab"));
-    if (tabFromUrl && ["overview", "items", "requests", "movements", "logs"].includes(tabFromUrl)) {
+    if (tabFromUrl && ["overview", "items", "requests", "movements", "reports", "logs"].includes(tabFromUrl)) {
       setActiveTab(tabFromUrl);
     }
   }, [searchParams]);
@@ -1703,6 +1704,7 @@ const InventoryManagement = () => {
             <TabsTrigger value="items">Inventory Items</TabsTrigger>
             <TabsTrigger value="requests">Requests</TabsTrigger>
             <TabsTrigger value="movements">Movements</TabsTrigger>
+            <TabsTrigger value="reports">Reports</TabsTrigger>
             {!isViewOnly && (
               <TabsTrigger value="logs">Inventory Logs</TabsTrigger>
             )}
@@ -1716,6 +1718,9 @@ const InventoryManagement = () => {
           </TabsContent>
           <TabsContent value="movements">
             <StockMovementsPanel canReview={hasInventoryAccess} />
+          </TabsContent>
+          <TabsContent value="reports">
+            <InventoryReportsPanel />
           </TabsContent>
 
           {/* Inventory Items Tab */}

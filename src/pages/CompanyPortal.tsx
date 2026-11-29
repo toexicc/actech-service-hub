@@ -89,7 +89,8 @@ export default function CompanyPortal() {
   const awaiting = ongoing.filter((s) => stageOf(s).label === "Awaiting your approval").length;
   const ready = ongoing.filter((s) => stageOf(s).label === "Ready for release").length;
   const batchLabel = (id: string | null) => data.batches.find((b) => b.id === id)?.label ?? "—";
-  const dl = async (x: Portal["quotations"][number]) => downloadPdfBytes(await generateCompanyQuotationPdf(x.quotation_no, x.payload), `${x.quotation_no}.pdf`);
+  const dl = async (x: Portal["quotations"][number]) =>
+    downloadPdfBytes(await generateCompanyQuotationPdf(x.quotation_no, x.payload, { representative: data?.company.contact_person }), `${x.quotation_no}.pdf`);
   const quoteFor = (sid: string) => data.quotations.find((x) => x.service_ids.includes(sid));
 
   const batchStats = data.batches.map((b) => {
@@ -197,7 +198,7 @@ export default function CompanyPortal() {
                           <p className="font-semibold">{s.total ? peso(s.total) : "Pending"}</p>
                         </div>
                         <div className="flex flex-wrap gap-1.5">
-                          {quote && <QuotationPreviewButton quotationNo={quote.quotation_no} payload={quote.payload} compact />}
+                          {quote && <QuotationPreviewButton quotationNo={quote.quotation_no} payload={quote.payload} representative={data.company.contact_person} compact />}
                           <Button size="sm" variant="ghost" className="rounded-full" asChild>
                             <a href={`/track/${s.service_id}`} target="_blank" rel="noreferrer">{s.service_id}<ExternalLink className="h-3.5 w-3.5 ml-1" /></a>
                           </Button>
@@ -223,7 +224,7 @@ export default function CompanyPortal() {
                     <Badge variant="secondary">{x.service_ids.length} device{x.service_ids.length > 1 ? "s" : ""}</Badge>
                     <span className="text-muted-foreground">{fmtDate(x.created_at)}</span>
                     <span className="ml-auto font-semibold">{peso(x.final_amount)}</span>
-                    <QuotationPreviewButton quotationNo={x.quotation_no} payload={x.payload} />
+                    <QuotationPreviewButton quotationNo={x.quotation_no} payload={x.payload} representative={data.company.contact_person} />
                     <Button size="sm" variant="outline" className="rounded-full" onClick={() => dl(x)}><Download className="h-3.5 w-3.5 mr-1" />PDF</Button>
                   </div>
                 ))}

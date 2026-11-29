@@ -33,6 +33,7 @@ export const INVENTORY_GUIDE: PageGuideContent = {
         "**Inventory Items**: the full parts list with quantity, re-order level and status.",
         "**Requests**: parts requested from tickets (Service Update and Manage Client) and parts asked to be taken off them (returns). **Defective** lists defective parts to send back to the supplier.",
         "**Movements**: every stock change and where each part went: the ticket, client, device and technician. Changes that need approval wait here.",
+        "**Reports**: fast-moving parts, weekly usage, order suggestions with a downloadable order list, parts waiting to be ordered for tickets, and repair demand by device.",
         "**Inventory Logs**: the history of added parts, edits, stock in and out, and parts used on tickets.",
       ],
       tips: ["Technicians and admins can look parts up on **Check Parts** in the menu. It's view-only."],
@@ -344,10 +345,11 @@ export const COMPANY_GUIDE: PageGuideContent = {
       who: "admin and management",
       steps: [
         "Open the company and click **Intake devices**.",
-        "Pick the **Admin Rep**, **Receiving Staff**, **Batch** (or **+ New batch**, e.g. the delivery date), priority and diagnostic time frame. Set a **Default Location / Site** if the devices came from one site.",
+        "Pick the **Admin Rep**, **Receiving Staff**, **Batch** (or **+ New batch**, e.g. the delivery date), priority and **Diagnostic Time Frame** (required). Set a **Default Location / Site** if the devices came from one site.",
         "For each device, choose the **Device Type** and fill in serial, brand, model, colour, storage, location and the **Chief Complaint**. **Duplicate** copies a device to save typing.",
         "Leave **Technician** on **Auto** to give the device to a timed-in technician of its department (the same rule as normal intake), or pick someone.",
         "Tick **Needs individual quote** for a device that should get its own quotation.",
+        "A device can have its own **Diagnostic Time Frame**; leave it on **Same as above** to use the one picked for all devices. Every ticket gets it as its diagnostic time frame.",
         "Click **Create ticket(s)**. Each device becomes its own ticket.",
       ],
       tips: [
@@ -378,6 +380,7 @@ export const COMPANY_GUIDE: PageGuideContent = {
         "Choose **One document for all** or **One document per device**, then check each line: part(s), issue, solution, cost, quantity and warranty.",
         "Add notes, the estimated time frame and overall warranty. Set a discount (one document for all only) and **Show VAT 12%** if needed.",
         "Click **Generate & download**. The PDF downloads, it's listed under **Quotations**, and those devices change to **Quote: Quotation Sent**.",
+        "The billing statement has a bordered services table and a **Conforme** signature line with the company's **Contact person** (its registered representative) printed under it, and a Date line. Keep the contact person up to date on the company.",
       ],
       tips: [
         "When the company replies, select the devices and use **Set quotation status** to mark them **Approved** or **Declined**.",
@@ -393,6 +396,44 @@ export const COMPANY_GUIDE: PageGuideContent = {
         "On the company page, click **Copy** next to **Client link** and send it to your contact.",
         "With the link they can see every device's status by batch and view their quotations and billing statements. They can't change anything.",
         "If the link reached the wrong person, click the refresh icon beside it to make a new one. The old link stops working.",
+      ],
+    },
+  ],
+};
+
+export const INVENTORY_REPORT_GUIDE: PageGuideContent = {
+  title: "How the inventory report works",
+  intro: "Shows which parts move fastest and suggests what to order, so you can order before parts run out.",
+  sections: [
+    {
+      id: "usage",
+      title: "Where the numbers come from",
+      points: [
+        "**Used** counts parts taken out of stock (on tickets, or adjusted out) minus parts returned from tickets. Rejected stock changes don't count.",
+        "Usage is recorded from the first stock movement in the app (including the Google Sheet history). Rates use the days actually recorded, so early numbers firm up week by week.",
+        "**Parts used per week** shows 7-day weeks ending today. **Fast movers** lists the top 10 parts for the period.",
+      ],
+    },
+    {
+      id: "suggestions",
+      title: "Order suggestions",
+      steps: [
+        "Set the **Period**, your **Supplier lead time (days)** and how many weeks of stock to **Keep**. They're remembered on this device.",
+        "**Suggested order** covers the lead time plus the weeks to keep, at the rate used in the period, minus what's on hand, plus parts tickets are waiting for. A part's re-order level is always kept.",
+        "Click **Order list (CSV)** to download everything marked **Order now** or **Order soon** with its quantity.",
+      ],
+      tips: [
+        "**Order now**: it runs out before a new order would arrive, it's at or below its re-order level, or tickets are waiting for it.",
+        "**Order soon**: it runs out within a week after the lead time. **On order**: the part is already marked On Order, so check before ordering again.",
+        "**Overstock**: more than 26 weeks of stock at the current rate. **Not moving**: in stock but not used in the period.",
+      ],
+    },
+    {
+      id: "demand",
+      title: "Tickets waiting and repair demand",
+      points: [
+        "**Waiting to be ordered for tickets** lists part requests marked For Ordering, grouped by part, with the tickets and how long they've waited.",
+        "**Repair demand by device** counts approved replacements on tickets by intake month (e.g. Battery Replacement on iPhone 13). Use it to spot parts worth stocking that aren't in the list yet.",
       ],
     },
   ],

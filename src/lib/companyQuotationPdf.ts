@@ -1,10 +1,10 @@
 import jsPDF from "jspdf";
 import { getLogoDataUrl } from "./pdfAssets";
 import {
-  ACCENT, BORDER, BADGE, CONTENT_W, INK, M, MUTED, NAVY, PAGE_H, PAGE_W, WHITE,
-  card, drawFooter, drawLetterhead, drawMetaCard, setDraw, setFill, setText,
+  ACCENT, CONTENT_W, INK, M, MUTED, NAVY, PAGE_H, WHITE,
+  drawFooter, drawLetterhead, drawMetaCard, setDraw, setFill, setText,
 } from "./pdfPremiumKit";
-import { lineAmount, lineUnitPrice, quoteTotals, type QuotePayload } from "./companyQuotation";
+import { conformeName, lineAmount, lineUnitPrice, quoteTotals, type QuotePayload } from "./companyQuotation";
 
 const peso = (n: number) =>
   "PHP " + (Number(n) || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -19,55 +19,86 @@ const DISCLAIMER =
   "Parts are subject to availability. For queries please contact actechrepairph@gmail.com.";
 
 const FOOTER_RESERVE = 34;
+/** Table grid: darker than the soft card border so the borders still show when printed. */
+const GRID: [number, number, number] = [150, 162, 182];
+const ZEBRA: [number, number, number] = [246, 248, 252];
+const LINE_H = 3.5;
+const ROW_H = 6.5;
 
-/** Billing statement in the same premium AC Tech layout as the quotation/intake forms. */
-export const generateCompanyQuotationPdf = async (quotationNo: string, p: QuotePayload): Promise<Uint8Array> => {
+/**
+ * Billing statement in the AC Tech letterhead layout: a fully bordered services table, totals as bordered
+ * rows under it, and the "Conforme" signature block (signature line over the company representative's name,
+ * then a Date line) as on the old Google Sheet billing statement.
+ * `opts.representative` is the company's current registered representative, used for quotations saved
+ * before the representative was stored on the quotation.
+ */
+export const generateCompanyQuotationPdf = async (
+  quotationNo: string,
+  p: QuotePayload,
+  opts: { representative?: string | null } = {},
+): Promise<Uint8Array> => {
   const doc = new jsPDF({ unit: "mm", format: "letter" });
   let logo = "";
   try { logo = await getLogoDataUrl(); } catch { /* optional */ }
 
-  const startPage = () => {
-    let y = drawLetterhead(doc, logo, "Billing Statement");
-    y = drawMetaCard(
-      doc, y,
-      [["person", "Customer Name", p.customerName || "N/A"], ["clipboard", "Company Name", p.companyName || "N/A"]],
-      [["ticket", "Quotation No.", quotationNo], ["calendar", "Date", fmtDate(p.date)]],
-    );
-    return y;
-  };
+  // Column edges of the services table.
+  const L = M;
+  const R = M + CONTENT_W;
+  const X = { no: L + 10, price: R - 68, qty: R - 40, amt: R - 28 };
+  const COLS = [X.no, X.price, X.qty, X.amt];
+  const descX = X.no + 2.5;
+  const descW = X.price - X.no - 5;
 
-  let y = startPage();
-  const cols = { no: M + 3, desc: M + 12, price: M + CONTENT_W - 62, qty: M + CONTENT_W - 36, amt: M + CONTENT_W - 3 };
-  const descW = cols.price - cols.desc - 6;
+  let y = drawLetterhead(doc, logo, "Billing Statement");
+  y = drawMetaCard(
+    doc, y,
+    [["person", "Customer Name", p.customerName || "N/A"], ["clipboard", "Company Name", p.companyName || "N/A"]],
+    [["ticket", "Quotation No.", quotationNo], ["calendar", "Date", fmtDate(p.date)]],
+  );
+
+  /** Outer border plus column lines for one row of the table. */
+  const grid = (top: number, h: number, cols: number[] = COLS) => {
+    setDraw(doc, GRID); doc.setLineWidth(0.25);
+    doc.rect(L, top, CONTENT_W, h);
+    cols.forEach((x) => doc.line(x, top, x, top + h));
+  };
 
   const tableHeader = () => {
-    setFill(doc, NAVY);
-    doc.roundedRect(M, y, CONTENT_W, 8, 1.5, 1.5, "F");
+    const h = 8;
+    setFill(doc, NAVY); doc.rect(L, y, CONTENT_W, h, "F");
     doc.setFont("helvetica", "bold"); doc.setFontSize(8); setText(doc, WHITE);
-    doc.text("NO.", cols.no, y + 5.3);
-    doc.text("PRODUCT DESCRIPTION", cols.desc, y + 5.3);
-    doc.text("PRICE", cols.price, y + 5.3);
-    doc.text("QTY", cols.qty, y + 5.3);
-    doc.text("AMOUNT", cols.amt, y + 5.3, { align: "right" });
-    y += 10;
+    doc.text("NO.", (L + X.no) / 2, y + 5.3, { align: "center" });
+    doc.text("PRODUCT DESCRIPTION", descX, y + 5.3);
+    doc.text("PRICE", (X.price + X.qty) / 2, y + 5.3, { align: "center" });
+    doc.text("QTY", (X.qty + X.amt) / 2, y + 5.3, { align: "center" });
+    doc.text("AMOUNT", (X.amt + R) / 2, y + 5.3, { align: "center" });
+    setDraw(doc, WHITE); doc.setLineWidth(0.2);
+    COLS.forEach((x) => doc.line(x, y + 1.2, x, y + h - 1.2));
+    setDraw(doc, NAVY); doc.setLineWidth(0.25); doc.rect(L, y, CONTENT_W, h);
+    y += h;
+  };
+
+  const newPage = (withHeader: boolean) => {
+    drawFooter(doc, DISCLAIMER);
+    doc.addPage();
+    // Continuation pages: compact strip instead of the full letterhead.
+    doc.setFont("helvetica", "bold"); doc.setFontSize(9); setText(doc, NAVY);
+    doc.text(`BILLING STATEMENT · ${quotationNo}`, L, M + 2);
+    doc.setFont("helvetica", "normal"); setText(doc, MUTED);
+    doc.text(`${p.companyName} · continued`, R, M + 2, { align: "right" });
+    y = M + 7;
+    if (withHeader) tableHeader();
   };
   const ensure = (h: number, withHeader = true) => {
-    if (y + h > PAGE_H - FOOTER_RESERVE) {
-      drawFooter(doc, DISCLAIMER);
-      doc.addPage();
-      // Continuation pages: compact strip instead of the full letterhead.
-      doc.setFont("helvetica", "bold"); doc.setFontSize(9); setText(doc, NAVY);
-      doc.text(`BILLING STATEMENT · ${quotationNo}`, M, M + 2);
-      doc.setFont("helvetica", "normal"); setText(doc, MUTED);
-      doc.text(`${p.companyName} · continued`, M + CONTENT_W, M + 2, { align: "right" });
-      y = M + 7;
-      if (withHeader) tableHeader();
-    }
+    if (y + h > PAGE_H - FOOTER_RESERVE) newPage(withHeader);
   };
 
   tableHeader();
-  doc.setFontSize(8); doc.setFont("helvetica", "bold"); setText(doc, NAVY);
-  doc.text("Diagnosis and Quotation", cols.desc, y + 1); y += 5;
+  ensure(ROW_H);
+  grid(y, ROW_H);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(8); setText(doc, NAVY);
+  doc.text("Diagnosis and Quotation", descX, y + 4.4);
+  y += ROW_H;
 
   p.lines.forEach((l, i) => {
     const parts: { t: string; bold?: boolean; color?: [number, number, number] }[] = [];
@@ -86,68 +117,97 @@ export const generateCompanyQuotationPdf = async (quotationNo: string, p: QuoteP
 
     doc.setFontSize(7.8);
     const wrapped = parts.map((x) => ({ ...x, lines: doc.splitTextToSize(x.t, descW) as string[] }));
-    const h = wrapped.reduce((s, x) => s + x.lines.length * 3.5, 0) + 5;
+    const h = wrapped.reduce((s, x) => s + x.lines.length * LINE_H, 0) + 4.5;
     ensure(h);
-    if (i % 2 === 1) { setFill(doc, BADGE); doc.rect(M, y - 2, CONTENT_W, h, "F"); }
+    const top = y;
+    if (i % 2 === 1) { setFill(doc, ZEBRA); doc.rect(L, top, CONTENT_W, h, "F"); }
+    const base = top + 4.2;
     doc.setFont("helvetica", "bold"); setText(doc, INK);
-    doc.text(String(i + 1), cols.no, y + 1.5);
+    doc.text(String(i + 1), (L + X.no) / 2, base, { align: "center" });
     doc.setFont("helvetica", "normal");
-    doc.text(peso(lineUnitPrice(l)), cols.price, y + 1.5);
-    doc.text(String(l.quantity || 1), cols.qty + 2, y + 1.5);
+    doc.text(peso(lineUnitPrice(l)), X.qty - 2.5, base, { align: "right" });
+    doc.text(String(l.quantity || 1), (X.qty + X.amt) / 2, base, { align: "center" });
     doc.setFont("helvetica", "bold");
-    doc.text(peso(lineAmount(l)), cols.amt, y + 1.5, { align: "right" });
-    let ty = y + 1.5;
+    doc.text(peso(lineAmount(l)), R - 2.5, base, { align: "right" });
+    let ty = base;
     wrapped.forEach((x) => {
       doc.setFont("helvetica", x.bold ? "bold" : "normal");
       setText(doc, x.color ?? INK);
-      doc.text(x.lines, cols.desc, ty);
-      ty += x.lines.length * 3.5;
+      doc.text(x.lines, descX, ty);
+      ty += x.lines.length * LINE_H;
     });
+    grid(top, h);
     y += h;
-    setDraw(doc, BORDER); doc.setLineWidth(0.3); doc.line(M, y - 2, M + CONTENT_W, y - 2);
   });
 
-  // Totals (right) and timeframe (left) share one row so short quotes fit on one page.
+  // Totals as bordered rows under the PRICE / QTY / AMOUNT columns; the estimated timeframe sits in a
+  // bordered box beside them, under the description column.
   const t = quoteTotals(p);
   const rows: [string, string][] = [];
   if (t.discount > 0) rows.push(["Discount", "- " + peso(t.discount)]);
   if (p.vatIncluded) { rows.push(["Sub Total", peso(t.subTotal)]); rows.push(["Add: VAT 12%", peso(t.vat)]); }
-  const boxW = 84;
-  const tfW = CONTENT_W - boxW - 4;
+  const totalsH = (rows.length + 1) * ROW_H;
   doc.setFontSize(7.8);
-  const wl = p.warranty ? (doc.splitTextToSize(`Warranty: ${p.warranty}`, boxW - 8) as string[]) : [];
-  const h = rows.length * 5.5 + 15 + wl.length * 3.4;
-  const tl = p.timeframe?.trim() ? (doc.splitTextToSize(p.timeframe, tfW - 8) as string[]) : [];
-  const tfH = tl.length ? tl.length * 3.5 + 11 : 0;
-  ensure(Math.max(h, tfH) + 4, false);
-  y += 2;
-  if (tl.length) {
-    card(doc, M, y, tfW, tfH);
-    doc.setFont("helvetica", "bold"); setText(doc, NAVY); doc.setFontSize(8.4);
-    doc.text("ESTIMATED TIMEFRAME", M + 4, y + 5.5);
-    doc.setFont("helvetica", "normal"); setText(doc, INK); doc.setFontSize(7.8);
-    doc.text(tl, M + 4, y + 10);
-  }
-  const bx = M + CONTENT_W - boxW;
-  card(doc, bx, y, boxW, h);
-  let ry = y + 6;
+  const tl = p.timeframe?.trim() ? (doc.splitTextToSize(p.timeframe.trim(), X.price - L - 6) as string[]) : [];
+  const tfH = tl.length ? tl.length * LINE_H + 9 : 0;
+  const wl = p.warranty?.trim() ? (doc.splitTextToSize(`Warranty: ${p.warranty.trim()}`, R - X.price - 4) as string[]) : [];
+  const warrantyH = wl.length ? wl.length * 3.4 + 3 : 0;
+  ensure(Math.max(totalsH + warrantyH, tfH) + 1, false);
+  const top = y;
+
   doc.setFontSize(8);
-  rows.forEach(([k, v]) => {
-    doc.setFont("helvetica", "normal"); setText(doc, MUTED); doc.text(k, bx + 4, ry);
-    setText(doc, INK); doc.text(v, bx + boxW - 4, ry, { align: "right" });
-    ry += 5.5;
+  rows.forEach(([k, v], idx) => {
+    const ry = top + idx * ROW_H;
+    setDraw(doc, GRID); doc.setLineWidth(0.25);
+    doc.rect(X.price, ry, R - X.price, ROW_H);
+    doc.line(X.amt, ry, X.amt, ry + ROW_H);
+    doc.setFont("helvetica", "normal"); setText(doc, MUTED); doc.text(k, X.price + 2.5, ry + 4.4);
+    setText(doc, INK); doc.text(v, R - 2.5, ry + 4.4, { align: "right" });
   });
-  setFill(doc, NAVY);
-  doc.roundedRect(bx + 2, ry - 3.5, boxW - 4, 9, 1.5, 1.5, "F");
-  doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); setText(doc, WHITE);
-  doc.text("FINAL AMOUNT", bx + 5, ry + 2.3);
-  doc.text(peso(t.finalAmount), bx + boxW - 5, ry + 2.3, { align: "right" });
-  if (p.warranty) {
+  const fy = top + rows.length * ROW_H;
+  setFill(doc, NAVY); doc.rect(X.price, fy, R - X.price, ROW_H, "F");
+  setDraw(doc, NAVY); doc.setLineWidth(0.25); doc.rect(X.price, fy, R - X.price, ROW_H);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(8.6); setText(doc, WHITE);
+  doc.text("FINAL AMOUNT", X.price + 2.5, fy + 4.4);
+  doc.text(peso(t.finalAmount), R - 2.5, fy + 4.4, { align: "right" });
+  if (wl.length) {
     doc.setFont("helvetica", "normal"); doc.setFontSize(7.6); setText(doc, ACCENT);
-    doc.text(wl, bx + 4, ry + 10);
+    doc.text(wl, X.price + 1, fy + ROW_H + 4);
   }
 
+  if (tl.length) {
+    const h = Math.max(tfH, totalsH);
+    setDraw(doc, GRID); doc.setLineWidth(0.25); doc.rect(L, top, X.price - L, h);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(8); setText(doc, NAVY);
+    doc.text("ESTIMATED TIMEFRAME", L + 3, top + 5);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(7.8); setText(doc, INK);
+    doc.text(tl, L + 3, top + 9.5);
+  }
+  y = top + Math.max(totalsH + warrantyH, tfH);
+
+  // Conforme: signature line over the company representative's name, then a Date line.
+  const SIG_H = 42;
+  y += 9;
+  ensure(SIG_H, false);
+  const sx1 = L + 24;
+  const sx2 = L + 104;
+  const mid = (sx1 + sx2) / 2;
+  doc.setFont("helvetica", "normal"); doc.setFontSize(9); setText(doc, INK);
+  doc.text("Conforme:", L, y);
+  let sy = y + 13;
+  setDraw(doc, INK); doc.setLineWidth(0.3);
+  doc.line(sx1, sy, sx2, sy);
+  const name = conformeName(p, opts.representative);
+  if (name) {
+    doc.setFont("helvetica", "bold");
+    doc.text(name, mid, sy + 4.5, { align: "center" });
+  }
+  sy += 17;
+  doc.line(sx1, sy, sx2, sy);
+  doc.setFont("helvetica", "normal");
+  doc.text("Date", mid, sy + 4.5, { align: "center" });
+  y = sy + 8;
+
   drawFooter(doc, DISCLAIMER);
-  void PAGE_W;
   return new Uint8Array(doc.output("arraybuffer"));
 };

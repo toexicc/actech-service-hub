@@ -2647,7 +2647,11 @@ const ManageClient = () => {
                       canEditNote={userRole === "management" || userRole === "admin"}
                       canToggleWaitingForParts={canTogglePartFlags}
                       canToggleOrdered={canTogglePartFlags}
-                      onChange={(patch) => setServiceData((prev: any) => (prev ? { ...prev, ...patch } : prev))}
+                      onChange={(patch) => {
+                        setServiceData((prev: any) => (prev ? { ...prev, ...patch } : prev));
+                        // Device Out removes the target date and Device back sets it again: keep the form in step.
+                        if ("targetDate" in patch) setUpdateTargetDate(parseDateMMDDYYYY(patch.targetDate));
+                      }}
                     />
                   )}
 
@@ -4019,6 +4023,7 @@ const ManageClient = () => {
                         <PopoverTrigger asChild>
                           <Button
                             variant="outline"
+                            disabled={!!(serviceData as any)?.deviceOutWithClient}
                             className={cn(
                               "w-full justify-start text-left font-normal",
                               !updateTargetDate && "text-muted-foreground",
@@ -4041,18 +4046,33 @@ const ManageClient = () => {
                       {(() => {
                         // The database fills an empty target date from the time frame, and an automatic
                         // date follows the repair time frame until staff pick one.
+                        if ((serviceData as any)?.deviceOutWithClient)
+                          return (
+                            <p className="text-xs text-muted-foreground">
+                              No target date while the device is out with the client. When it's back, it's set from the time frame, counted from that day.
+                            </p>
+                          );
                         const saved = parseDateMMDDYYYY(serviceData.targetDate);
                         const unchanged =
                           !!updateTargetDate && !!saved && format(updateTargetDate, "yyyy-MM-dd") === format(saved, "yyyy-MM-dd");
+                        const approvedAt = (serviceData as any)?.repairApprovedAt as string | undefined;
+                        const approvedNote = approvedAt ? (
+                          <p className="text-xs text-muted-foreground">
+                            Approved {displayDate(approvedAt, "MMM dd, yyyy")}: the repair time frame counts from this day.
+                          </p>
+                        ) : null;
                         if (!updateTargetDate)
                           return <p className="text-xs text-muted-foreground">Leave it empty and it's filled in from the time frame when you save.</p>;
                         if (unchanged && (serviceData as any).targetDateAuto)
                           return (
-                            <p className="text-xs text-muted-foreground">
-                              Set automatically from the time frame. It follows the repair time frame until you pick a date yourself.
-                            </p>
+                            <>
+                              <p className="text-xs text-muted-foreground">
+                                Set automatically from the time frame. It follows the repair time frame until you pick a date yourself.
+                              </p>
+                              {approvedNote}
+                            </>
                           );
-                        return null;
+                        return approvedNote;
                       })()}
                     </div>
                   </div>

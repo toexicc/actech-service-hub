@@ -6,9 +6,11 @@ import { PdfViewerModal } from "@/components/PdfViewerModal";
 import { generateCompanyQuotationPdf } from "@/lib/companyQuotationPdf";
 import type { QuotePayload } from "@/lib/companyQuotation";
 
-export function QuotationPreviewButton({ quotationNo, payload, compact = false }: {
+export function QuotationPreviewButton({ quotationNo, payload, representative, compact = false }: {
   quotationNo: string;
   payload: QuotePayload;
+  /** The company's registered representative, for quotations saved before it was stored on them. */
+  representative?: string | null;
   compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -20,7 +22,7 @@ export function QuotationPreviewButton({ quotationNo, payload, compact = false }
     let cancelled = false;
     let objectUrl: string | null = null;
     setBusy(true);
-    generateCompanyQuotationPdf(quotationNo, payload).then((bytes) => {
+    generateCompanyQuotationPdf(quotationNo, payload, { representative }).then((bytes) => {
       if (cancelled) return;
       objectUrl = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "application/pdf" }));
       setUrl(objectUrl);
@@ -36,7 +38,7 @@ export function QuotationPreviewButton({ quotationNo, payload, compact = false }
       if (objectUrl) URL.revokeObjectURL(objectUrl);
       setUrl(null);
     };
-  }, [open, quotationNo, payload]);
+  }, [open, quotationNo, payload, representative]);
 
   return (
     <div className="inline-flex" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>

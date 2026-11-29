@@ -20,6 +20,8 @@ export interface QuoteLine {
 export interface QuotePayload {
   customerName: string;
   companyName: string;
+  /** The company's registered representative (Contact person), printed on the Conforme signature line. */
+  representative?: string;
   date: string; // ISO
   lines: QuoteLine[];
   timeframe: string;
@@ -29,6 +31,13 @@ export interface QuotePayload {
 }
 
 export const VAT_RATE = 0.12;
+
+/**
+ * Name on the Conforme signature line: the representative saved on the quotation, else the company's current
+ * registered representative (older quotations didn't save one), else the customer name on the quotation.
+ */
+export const conformeName = (p: Pick<QuotePayload, "representative" | "customerName">, companyRepresentative?: string | null) =>
+  (p.representative ?? "").trim() || (companyRepresentative ?? "").trim() || (p.customerName ?? "").trim();
 
 export const DEFAULT_TIMEFRAME =
   "• Parts are subject to availability and are made to order.\n" +

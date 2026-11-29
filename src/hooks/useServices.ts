@@ -40,6 +40,8 @@ export interface ServiceRecord {
   targetReviewPending?: boolean;
   /** The target date was filled in from the time frame (not picked by staff). */
   targetDateAuto?: boolean;
+  /** When the ticket was last approved (moved into Proceed Repair / Ongoing Service); the target date counts from it. */
+  repairApprovedAt?: string;
   isBackjob?: boolean;
   companyId?: string | null;
   rushFee?: boolean;
@@ -165,6 +167,7 @@ export const mapServiceRow = (r: any): ServiceRecord => ({
   partsOrdered: !!(r as any).parts_ordered,
   targetReviewPending: !!(r as any).target_review_pending,
   targetDateAuto: !!(r as any).target_date_auto,
+  repairApprovedAt: (r as any).repair_approved_at ?? "",
   isBackjob: !!(r as any).is_backjob,
   companyId: (r as any).company_id ?? null,
   rushFee: !!(r as any).rush_fee,
@@ -268,6 +271,29 @@ const LIST_COLUMNS = [
  */
 const COMPLETED_WINDOW_DAYS = 60;
 
+const PAGE_SIZE = 1000;
+
+/**
+ * The API returns at most 1,000 rows per request (a bigger `.limit()` is silently
+ * capped), so read page by page until a short page comes back. Ordered newest first
+ * with service_id as a tie-breaker so pages don't overlap; a ticket created while
+ * paging can shift rows by one, so duplicates are dropped.
+ */
+const fetchAllPages = async (build: () => any): Promise<any[]> => {
+  const rows: any[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await build()
+      .order("created_at", { ascending: false })
+      .order("service_id", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) throw error;
+    rows.push(...(data ?? []));
+    if (!data || data.length < PAGE_SIZE) break;
+  }
+  const seen = new Set<string>();
+  return rows.filter((r) => (seen.has(r.service_id) ? false : (seen.add(r.service_id), true)));
+};
+
 /**
  * Single authoritative fetch for every active ticket (plus recently completed
  * ones). All tracker / dashboard views are derived from this one cache entry so a
@@ -277,23 +303,10 @@ const COMPLETED_WINDOW_DAYS = 60;
 const fetchServiceRows = async (): Promise<ServiceRecord[]> => {
   const since = new Date(Date.now() - COMPLETED_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
   const [active, recentDone] = await Promise.all([
-    supabase
-      .from("services")
-      .select(LIST_COLUMNS)
-      .neq("status", "Completed")
-      .order("created_at", { ascending: false })
-      .limit(5000),
-    supabase
-      .from("services")
-      .select(LIST_COLUMNS)
-      .eq("status", "Completed")
-      .gte("created_at", since)
-      .order("created_at", { ascending: false })
-      .limit(5000),
+    fetchAllPages(() => supabase.from("services").select(LIST_COLUMNS).neq("status", "Completed")),
+    fetchAllPages(() => supabase.from("services").select(LIST_COLUMNS).eq("status", "Completed").gte("created_at", since)),
   ]);
-  if (active.error) throw active.error;
-  if (recentDone.error) throw recentDone.error;
-  const rows = [...(active.data ?? []), ...(recentDone.data ?? [])];
+  const rows = [...active, ...recentDone];
   rows.sort((a: any, b: any) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
   return rows.map(mapServiceRow);
 };
@@ -315,7 +328,7 @@ export const completedWindowStart = () =>
 
 /**
  * Completed tickets older than the live window. Loaded on demand (Reports with
- * an older period, Service Tracker's completed tab / searches) so historical
+ * an older period, Service Tracker's All and Completed tabs / searches) so historical
  * numbers and old ticket lookups stay correct without every session paying for
  * the whole backlog.
  */
@@ -325,17 +338,13 @@ export const useArchivedCompletedServices = (enabled: boolean, since?: Date | nu
     queryKey: ["services", "archive", sinceKey],
     enabled,
     queryFn: async (): Promise<ServiceRecord[]> => {
-      let q = supabase
-        .from("services")
-        .select(LIST_COLUMNS)
-        .eq("status", "Completed")
-        .lt("created_at", completedWindowStart().toISOString())
-        .order("created_at", { ascending: false })
-        .limit(10000);
-      if (since) q = q.gte("created_at", since.toISOString());
-      const { data, error } = await q;
-      if (error) throw error;
-      return (data ?? []).map(mapServiceRow);
+      const cutoff = completedWindowStart().toISOString();
+      const rows = await fetchAllPages(() => {
+        let q = supabase.from("services").select(LIST_COLUMNS).eq("status", "Completed").lt("created_at", cutoff);
+        if (since) q = q.gte("created_at", since.toISOString());
+        return q;
+      });
+      return rows.map(mapServiceRow);
     },
     staleTime: 10 * 60 * 1000,
     gcTime: 30 * 60 * 1000,

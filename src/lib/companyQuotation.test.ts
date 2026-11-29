@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { quoteTotals, nextQuotationNo, lineFromService, type QuoteLine } from "./companyQuotation";
+import { quoteTotals, nextQuotationNo, lineFromService, conformeName, type QuoteLine } from "./companyQuotation";
 
 const line = (costs: number[], qty = 1): QuoteLine => ({
   serviceId: "X", serial: "", model: "", issue: "", partsRequested: "", notes: "", quantity: qty,
@@ -27,5 +27,19 @@ describe("company quotation totals", () => {
       { name: "Keyboard", cost: 2900, selected: false },
     ], diagnosis_warranty: "LCD Replacement - 45 Days" });
     expect(l.solutions).toEqual([{ name: "LCD Replacement", cost: 5850, warranty: "45 Days" }]);
+  });
+});
+
+describe("Conforme name", () => {
+  it("uses the representative saved on the quotation", () => {
+    expect(conformeName({ representative: "Mr. Anton Khodyakov", customerName: "SOC 8" }, "Someone Else")).toBe("Mr. Anton Khodyakov");
+  });
+  it("falls back to the company's registered representative for older quotations", () => {
+    expect(conformeName({ customerName: "SOC 8" }, " Ms. Rep ")).toBe("Ms. Rep");
+    expect(conformeName({ representative: "  ", customerName: "SOC 8" }, "Ms. Rep")).toBe("Ms. Rep");
+  });
+  it("then the customer name, else blank for handwriting", () => {
+    expect(conformeName({ customerName: "SOC 8" }, null)).toBe("SOC 8");
+    expect(conformeName({ customerName: "" })).toBe("");
   });
 });

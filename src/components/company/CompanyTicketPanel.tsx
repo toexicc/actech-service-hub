@@ -43,7 +43,7 @@ export async function buildCompanyTicketQuotation(serviceId: string, ct: Company
   const { count } = await supabase.from("company_quotations").select("id", { count: "exact", head: true }).gte("created_at", start.toISOString());
   const no = nextQuotationNo(now, count ?? 0);
   const payload: QuotePayload = {
-    customerName: ct.contactPerson ?? "", companyName: ct.companyName, date: now.toISOString(),
+    customerName: ct.contactPerson ?? "", companyName: ct.companyName, representative: ct.contactPerson ?? "", date: now.toISOString(),
     lines: [lineFromService(s as any)], timeframe: DEFAULT_TIMEFRAME,
     discount: Number((s as any).discount) || 0, vatIncluded: (s as any).vat_requested ?? ct.vatDefault, warranty: (s as any).diagnosis_warranty ?? "",
   };

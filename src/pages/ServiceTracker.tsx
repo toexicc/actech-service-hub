@@ -819,9 +819,11 @@ ${customMessage ? `\n💬 Message: ${customMessage}` : ""}
   };
 
   // The shared list only keeps recent completed tickets. Pull the older
-  // completed backlog in when the user is actually looking for it: the
-  // Completed tab, a ticket search, or a date filter reaching further back.
+  // completed backlog in when the user is looking at it: the All tab (every
+  // ticket, all time), the Completed tab, a ticket search, or a date filter
+  // reaching further back.
   const needsArchive =
+    activeTab === "all" ||
     activeTab === "completed" ||
     debouncedSearch.trim().length >= 3 ||
     (!!startDate && startDate < completedWindowStart());
@@ -919,6 +921,7 @@ ${customMessage ? `\n💬 Message: ${customMessage}` : ""}
 
     // Status filter — "RTO" matches both RTO - ACTech and RTO - Client.
     // Completed backjobs live in their own card, so keep them out of "Completed".
+    // Device Out tickets aren't waiting for diagnosis in the shop, so they're under Device Out, not Pending Diagnosis.
     if (includeStatus && statusFilter !== "all") {
       const st = String(service.status || "").trim();
       const ok =
@@ -930,6 +933,8 @@ ${customMessage ? `\n💬 Message: ${customMessage}` : ""}
           ? /^rto/i.test(st)
           : statusFilter === "Completed"
           ? st === "Completed" && !service.isBackjob
+          : statusFilter === "Pending Diagnosis"
+          ? st === "Pending Diagnosis" && !(service as any).deviceOutWithClient
           : st === statusFilter;
       if (!ok) return false;
     }
@@ -1056,6 +1061,8 @@ ${customMessage ? `\n💬 Message: ${customMessage}` : ""}
       else if (/^rto/i.test(status)) counts["RTO - ACTech"] += 1;
       else if (status === "Completed" && (service as any).isBackjob) {
         /* counted by the Completed - Backjob card only */
+      } else if (status === "Pending Diagnosis" && (service as any).deviceOutWithClient) {
+        /* device is out with the client: shown under the Device Out card, not Pending Diagnosis */
       } else if (status in counts) counts[status] += 1;
       FLAG_COUNT_CARDS.forEach((f) => {
         if (f.match(service)) counts[f.key] += 1;

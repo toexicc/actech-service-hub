@@ -274,7 +274,7 @@ function CompanyDetail({ company, services, batches, quotes, canManage, profileN
       let n = count ?? 0;
       const groups = mode === "combined" ? [lines] : lines.map((l) => [l]);
       for (const g of groups) {
-        const payload: QuotePayload = { ...base, lines: g };
+        const payload: QuotePayload = { ...base, representative: company.contact_person ?? "", lines: g };
         const no = nextQuotationNo(now, n++);
         const { error } = await supabase.from("company_quotations").insert({
           quotation_no: no, company_id: company.id, service_ids: g.map((l) => l.serviceId), mode,
@@ -292,7 +292,8 @@ function CompanyDetail({ company, services, batches, quotes, canManage, profileN
     } finally { setBusy(false); }
   };
 
-  const downloadQuote = async (q: Quote) => downloadPdfBytes(await generateCompanyQuotationPdf(q.quotation_no, q.payload), `${q.quotation_no} ${company.name}.pdf`);
+  const downloadQuote = async (q: Quote) =>
+    downloadPdfBytes(await generateCompanyQuotationPdf(q.quotation_no, q.payload, { representative: company.contact_person }), `${q.quotation_no} ${company.name}.pdf`);
 
   const groups = useMemo(() => {
     const m = new Map<string, { key: string; label: string; items: Svc[] }>();
@@ -415,7 +416,7 @@ function CompanyDetail({ company, services, batches, quotes, canManage, profileN
                           </div>
                           <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                             <span className="truncate">{(s.technicians ?? []).join(", ") || "No technician"}</span>
-                            {q && <QuotationPreviewButton quotationNo={q.quotation_no} payload={q.payload} compact />}
+                            {q && <QuotationPreviewButton quotationNo={q.quotation_no} payload={q.payload} representative={company.contact_person} compact />}
                           </div>
                         </div>
                       </div>
@@ -437,7 +438,7 @@ function CompanyDetail({ company, services, batches, quotes, canManage, profileN
                 <span className="font-medium">{q.quotation_no}</span>
                 <span className="text-muted-foreground">{fmtDate(q.created_at)} · {q.service_ids.length} device(s) · {peso(q.final_amount)}{q.created_by_name ? ` · ${q.created_by_name}` : ""}</span>
                 <div className="ml-auto flex flex-wrap gap-2">
-                  <QuotationPreviewButton quotationNo={q.quotation_no} payload={q.payload} />
+                  <QuotationPreviewButton quotationNo={q.quotation_no} payload={q.payload} representative={company.contact_person} />
                   <Button size="sm" variant="ghost" onClick={() => downloadQuote(q)}><Download className="h-4 w-4 mr-1" />Download</Button>
                 </div>
               </div>

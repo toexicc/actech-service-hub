@@ -32,10 +32,13 @@ type Company = { id: string; name: string; contact_person: string | null; contac
 type Row = {
   deviceType: string; dept: string; tech: string; serial: string; brand: string; color: string; model: string; memory: string;
   location: string; issue: string; password: string; hasAccessory: boolean; accessories: string[]; ownQuote: boolean;
+  /** This device's diagnostic time frame; empty = the one picked above for all devices. */
+  timeFrame: string;
 };
-const blank = (location = ""): Row => ({ deviceType: "", dept: "", tech: AUTO, serial: "", brand: "", color: "", model: "", memory: "", location, issue: "", password: "", hasAccessory: false, accessories: [], ownQuote: false });
+const blank = (location = ""): Row => ({ deviceType: "", dept: "", tech: AUTO, serial: "", brand: "", color: "", model: "", memory: "", location, issue: "", password: "", hasAccessory: false, accessories: [], ownQuote: false, timeFrame: "" });
 const today = () => { const d = new Date(); return `${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}/${d.getFullYear()}`; };
 const deptsFor = (type: string) => [...Object.entries(DEVICE_TYPES_BY_DEPARTMENT).filter(([, t]) => t.includes(type)).map(([d]) => d), SPECIAL_DEPT];
+const SAME_TF = "__same__";
 const filled = (r: Row) => !!(r.model.trim() || r.serial.trim() || r.issue.trim() || r.deviceType);
 
 /** Multi-device intake for one company. Each device gets its own type, department and technician, like the regular intake form. */
@@ -86,7 +89,7 @@ export function CompanyIntakeDialog({ open, onOpenChange, company, batches, acto
 
   const patch = (i: number, p: Partial<Row>) => setRows((r) => r.map((x, k) => (k === i ? { ...x, ...p } : x)));
   const setType = (i: number, type: string) => patch(i, { deviceType: type, dept: deptsFor(type)[0] ?? "", tech: AUTO });
-  const duplicate = (i: number) => setRows((x) => { const s = x[i]; const copy = { ...blank(s.location), deviceType: s.deviceType, dept: s.dept, brand: s.brand, model: s.model, color: s.color, memory: s.memory }; return [...x.slice(0, i + 1), copy, ...x.slice(i + 1)]; });
+  const duplicate = (i: number) => setRows((x) => { const s = x[i]; const copy = { ...blank(s.location), deviceType: s.deviceType, dept: s.dept, brand: s.brand, model: s.model, color: s.color, memory: s.memory, timeFrame: s.timeFrame }; return [...x.slice(0, i + 1), copy, ...x.slice(i + 1)]; });
 
   const applyPaste = () => {
     const parsed = paste.split(/\r?\n/).map((l) => l.split("\t")).filter((c) => c.some((x) => x.trim()))
@@ -110,6 +113,7 @@ export function CompanyIntakeDialog({ open, onOpenChange, company, batches, acto
     if (!r.deviceType) return "Pick the device type";
     if (!r.model.trim() && !r.serial.trim()) return "Add the model or serial";
     if (!r.issue.trim()) return "Add the chief complaint";
+    if (!(r.timeFrame || timeFrame)) return "Pick the diagnostic time frame";
     if (!plan[i]) return `No ${r.dept} technician has timed in today`;
     return null;
   };
@@ -119,6 +123,8 @@ export function CompanyIntakeDialog({ open, onOpenChange, company, batches, acto
     if (!list.length) return toast.error("Add at least one device");
     if (!adminRep) return toast.error("Pick the admin rep");
     if (batchId === "new" && !batchName.trim()) return toast.error("Name the new batch");
+    // Every ticket gets a diagnostic time frame, like the regular intake form.
+    if (!timeFrame && list.some(({ r }) => !r.timeFrame)) { setShowErrors(true); return toast.error("Pick the diagnostic time frame"); }
     if (list.some(({ r, i }) => rowProblem(r, i))) { setShowErrors(true); return toast.error("Some devices need fixing (highlighted in red)"); }
     setBusy(true);
     try {
@@ -139,7 +145,7 @@ export function CompanyIntakeDialog({ open, onOpenChange, company, batches, acto
           _payload: {
             client_name: company.name, contact_number: company.contact_number ?? "", email: company.email ?? null, address: company.billing_address ?? null,
             device_type: r.deviceType, brand: r.brand.trim(), model: r.model.trim(), serial_number: r.serial.trim(), color: r.color.trim() || null, memory: r.memory.trim() || null,
-            device_password: r.password.trim() || null, chief_complaint: r.issue.trim(), issue_description: r.issue.trim(), estimated_completion: timeFrame || null,
+            device_password: r.password.trim() || null, chief_complaint: r.issue.trim(), issue_description: r.issue.trim(), estimated_completion: r.timeFrame || timeFrame || null,
             client_type: "Company", priority, rush_fee: false, receiving_staff: actor, technicians: [tech], admin_reps: [adminRep],
             technician_departments: [r.dept], source: "Company Repairs",
             conditions: {}, acknowledgements: { ack1: true, ack2: true, ack3: true }, auto_approve_diagnosis: false,
@@ -202,9 +208,11 @@ export function CompanyIntakeDialog({ open, onOpenChange, company, batches, acto
               </Select>
             </div>
             <div className="space-y-1">
-              <Label>Diagnostic Time Frame</Label>
+              <Label>Diagnostic Time Frame *</Label>
               <Select value={timeFrame} onValueChange={setTimeFrame}>
-                <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
+                <SelectTrigger className={cn(showErrors && !timeFrame && rows.some((r) => filled(r) && !r.timeFrame) && "border-destructive")}>
+                  <SelectValue placeholder="Select (for every device)" />
+                </SelectTrigger>
                 <SelectContent>{TIME_FRAME_OPTIONS.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
               </Select>
             </div>
@@ -214,7 +222,7 @@ export function CompanyIntakeDialog({ open, onOpenChange, company, batches, acto
             </div>
           </div>
           <p className="text-xs text-muted-foreground">
-            Client, contact and address come from the company. Requesting Invoice (VAT) is {company.vat_default ? "on" : "off"} by default. Each device is assigned to a timed-in technician of its own department.
+            Client, contact and address come from the company. Requesting Invoice (VAT) is {company.vat_default ? "on" : "off"} by default. Each device is assigned to a timed-in technician of its own department. The diagnostic time frame applies to every device unless a device has its own.
           </p>
 
           <div className="space-y-3">
@@ -231,7 +239,7 @@ export function CompanyIntakeDialog({ open, onOpenChange, company, batches, acto
                       <Button type="button" variant="ghost" size="icon" onClick={() => setRows((x) => (x.length > 1 ? x.filter((_, k) => k !== i) : [blank(defaultLoc)]))} aria-label="Remove device"><Trash2 className="h-4 w-4" /></Button>
                     </div>
                   </div>
-                  <div className="grid gap-2 sm:grid-cols-3">
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                     <div className="space-y-1"><Label className="text-xs">Device Type</Label>
                       <Select value={r.deviceType} onValueChange={(v) => setType(i, v)}>
                         <SelectTrigger><SelectValue placeholder="Select device type" /></SelectTrigger>
@@ -250,6 +258,15 @@ export function CompanyIntakeDialog({ open, onOpenChange, company, batches, acto
                         <SelectContent>
                           <SelectItem value={AUTO}>{r.dept ? (plan[i] && r.tech === AUTO ? `Auto: ${plan[i]}` : pool.length ? "Auto" : "Auto: nobody timed in") : "Auto"}</SelectItem>
                           {pool.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1"><Label className="text-xs">Diagnostic Time Frame</Label>
+                      <Select value={r.timeFrame || SAME_TF} onValueChange={(v) => patch(i, { timeFrame: v === SAME_TF ? "" : v })}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={SAME_TF}>{timeFrame ? `Same as above (${timeFrame})` : "Same as above"}</SelectItem>
+                          {TIME_FRAME_OPTIONS.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
                         </SelectContent>
                       </Select>
                     </div>

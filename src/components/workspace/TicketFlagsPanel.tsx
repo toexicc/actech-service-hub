@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { format } from "date-fns";
 import { Loader2, Save } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
@@ -67,14 +68,30 @@ export function TicketFlagsPanel({
     if (!serviceId || busyDeviceOut) return;
     setBusyDeviceOut(true);
     try {
-      const { error } = await supabase
+      // The database removes the target date while the device is out and, when it's back, sets it from the
+      // time frame counted from today. Read it back so the page shows the new date straight away.
+      const { data, error } = await supabase
         .from("services")
         .update({ device_out_with_client: next, last_updated: new Date().toISOString() } as any)
-        .eq("service_id", serviceId);
+        .eq("service_id", serviceId)
+        .select("target_date, target_date_auto")
+        .maybeSingle();
       if (error) throw new Error(error.message);
-      onChange({ deviceOutWithClient: next });
+      const target = (data as any)?.target_date as string | null | undefined;
+      onChange({
+        deviceOutWithClient: next,
+        targetDate: target ? format(new Date(target), "MM-dd-yyyy") : "",
+        targetDateAuto: !!(data as any)?.target_date_auto,
+      });
       logTicketActivity(serviceId, next ? "Device marked as out with client" : "Device back in shop");
-      toast({ title: next ? "Device marked as out with client" : "Device marked as back in shop" });
+      toast({
+        title: next ? "Device marked as out with client" : "Device marked as back in shop",
+        description: next
+          ? "No target date while the device is out."
+          : target
+            ? `Target date: ${format(new Date(target), "MMM d, yyyy")} (time frame counted from today).`
+            : undefined,
+      });
     } catch (e) {
       toast({
         title: "Update failed",
@@ -334,8 +351,8 @@ export function TicketFlagsPanel({
             <p className="text-sm font-semibold">Device Out with Client</p>
             <p className="text-xs text-muted-foreground">
               {service?.deviceOutWithClient
-                ? "The device is currently with the client."
-                : "Turn on when the client takes the device home while waiting."}
+                ? "The device is currently with the client, so the ticket has no target date."
+                : "Turn on when the client takes the device home while waiting. The target date is removed until it's back."}
             </p>
           </div>
           <Switch checked={!!service?.deviceOutWithClient} disabled={busyDeviceOut || readOnlyToggles} onCheckedChange={toggleDeviceOut} />
