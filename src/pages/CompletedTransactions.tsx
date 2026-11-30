@@ -30,6 +30,8 @@ import { ServicePreviewButton } from "@/components/ServicePreviewButton";
 import { CutoffPresets } from "@/components/CutoffPresets";
 import { useWindowTally } from "@/hooks/useWindowTally";
 import { useTicketPayments } from "@/hooks/useTicketPayments";
+import { Switch } from "@/components/ui/switch";
+import { belongsToPayoutCutoff, isCarriedTicket, ticketPaidPeriod } from "@/lib/payoutCarryForward";
 
 
 const CompletedTransactions = () => {
@@ -53,6 +55,12 @@ const CompletedTransactions = () => {
   const [endDate, setEndDate] = useState<Date | undefined>();
   const [searchParams] = useSearchParams();
   const { data: disbursedPeriods = [] } = useDisbursedPeriods();
+  const [includePriorCutoffs, setIncludePriorCutoffs] = useState(true);
+  const { data: staffData = [] } = useStaff();
+  const serviceBasedNames = useMemo(
+    () => staffData.filter((s) => s.status?.toLowerCase() === "active" && !(Number(String(s.salary ?? "").replace(/[^0-9.]/g, "")) > 0)).map((s) => s.name.trim()).filter(Boolean),
+    [staffData],
+  );
 
   // Deep link from Salary Disbursement: ?technician=&from=&to= preselects the
   // same payout window so fixing an allocation is one click. ?issues=1 narrows
@@ -65,6 +73,7 @@ const CompletedTransactions = () => {
     if (from) setStartDate(new Date(`${from}T00:00:00`));
     if (to) setEndDate(new Date(`${to}T00:00:00`));
     if (tech) setTechnicianFilter(tech);
+    if (searchParams.get("carry") === "1") setIncludePriorCutoffs(true);
     if (searchParams.get("issues") === "1") {
       setIssuesOnly(true);
       setPaidFilter("all"); // an unpaid ticket can also be missing its allocation
@@ -95,6 +104,14 @@ const CompletedTransactions = () => {
       // Date range filter — completion date by default, intake date when the
       // basis toggle is switched so this page can be matched against Reports.
       if (startDate || endDate) {
+        if (includePriorCutoffs && dateBasis === "completed" && startDate && endDate) {
+          const start = format(startDate, "yyyy-MM-dd");
+          const end = format(endDate, "yyyy-MM-dd");
+          if (!belongsToPayoutCutoff(service.serviceId, service.timestamp, start, end, disbursedPeriods)) return false;
+          if (isCarriedTicket(service.timestamp, start) && !ticketPaidPeriod(disbursedPeriods, service.serviceId)
+            && !serviceBasedNames.some((name) => isAssignedTo(service.technician, name))) return false;
+          return true;
+        }
         const anchor = dateBasis === "received" ? service.dateReceived : service.timestamp;
         const parsed = parseManilaDate(anchor || "");
         if (!parsed) return false;
@@ -106,7 +123,7 @@ const CompletedTransactions = () => {
 
       return true;
     });
-  }, [services, technicianFilter, departmentFilter, startDate, endDate, dateBasis]);
+  }, [services, technicianFilter, departmentFilter, startDate, endDate, dateBasis, includePriorCutoffs, disbursedPeriods, serviceBasedNames]);
 
   // Actual allocations saved in the breakdown panel drive commissions.
   const {
@@ -118,19 +135,6 @@ const CompletedTransactions = () => {
   );
   // Only tickets worked by commission (service-based) staff can be "not ready
   // for payout" — fixed-salary staff tickets never need an allocation.
-  const { data: staffData = [] } = useStaff();
-  const serviceBasedNames = useMemo(
-    () =>
-      staffData
-        .filter(
-          (s: any) =>
-            (s.status || "").toLowerCase() === "active" &&
-            !(Number(String(s.salary ?? "").replace(/[^0-9.]/g, "")) > 0),
-        )
-        .map((s: any) => String(s.name || "").trim())
-        .filter(Boolean),
-    [staffData],
-  );
   // Cash actually received per ticket — one bulk query for the filtered list.
   const {
     data: paymentTotals,
@@ -173,7 +177,8 @@ const CompletedTransactions = () => {
         if (!paysCommission) return false;
         // Blank parts cost means "no parts yet" and counts as zero — only a
         // missing commission allocation makes a ticket not ready for payout.
-        return !(breakdownMap[s.serviceId] ?? []).length;
+        return !(breakdownMap[s.serviceId] ?? []).some((line) => line.cost > 0)
+          && !ticketPaidPeriod(disbursedPeriods, s.serviceId);
       });
     }
     return list;
@@ -187,6 +192,7 @@ const CompletedTransactions = () => {
     breakdownsLoaded,
     breakdownsFetching,
     serviceBasedNames,
+    disbursedPeriods,
   ]);
 
   const allocatedFor = (serviceId: string) =>
@@ -244,7 +250,7 @@ const CompletedTransactions = () => {
   // Reset to the first page whenever the filters change the result set.
   useEffect(() => {
     setPage(1);
-  }, [technicianFilter, departmentFilter, startDate, endDate, paidFilter]);
+  }, [technicianFilter, departmentFilter, startDate, endDate, paidFilter, includePriorCutoffs, issuesOnly]);
 
   const totalPages = Math.max(1, Math.ceil(visibleServices.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -491,9 +497,17 @@ const CompletedTransactions = () => {
                   setDateBasis("completed");
                   setStartDate(s);
                   setEndDate(e);
+                  setIncludePriorCutoffs(true);
                 }}
               />
             </div>
+            {dateBasis === "completed" && startDate && endDate && (
+              <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+                <Switch id="include-prior-cutoffs" checked={includePriorCutoffs} onCheckedChange={setIncludePriorCutoffs} />
+                <Label htmlFor="include-prior-cutoffs">Prior cutoffs</Label>
+                {includePriorCutoffs && <span className="text-muted-foreground">{filteredServices.filter((s) => isCarriedTicket(s.timestamp, format(startDate, "yyyy-MM-dd"))).length} carried forward</span>}
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -584,7 +598,7 @@ const CompletedTransactions = () => {
                       const { partsCost, discount, profit, allocated, commission } = computeRow(service);
                       const isOpen = expandedRow === service.serviceId;
                       const techList = (service.technician || "").split(",").map((s) => s.trim()).filter(Boolean);
-                      const paidOut = findPaidOutPeriod(disbursedPeriods, service.timestamp, techList);
+                      const paidOut = findPaidOutPeriod(disbursedPeriods, service.serviceId);
                       return (
                         <Fragment key={service.serviceId}>
                         <TableRow
@@ -610,7 +624,12 @@ const CompletedTransactions = () => {
                               className="mt-1"
                             />
                           </TableCell>
-                          <TableCell>{service.timestamp ? displayDate(service.timestamp, "MMM dd, yyyy, hh:mm a") : "N/A"}</TableCell>
+                          <TableCell>
+                            {service.timestamp ? displayDate(service.timestamp, "MM/dd/yyyy, hh:mm a") : "N/A"}
+                            {includePriorCutoffs && dateBasis === "completed" && startDate && isCarriedTicket(service.timestamp, format(startDate, "yyyy-MM-dd")) && (
+                              <p className="text-xs font-medium text-primary">Carried forward</p>
+                            )}
+                          </TableCell>
                           <TableCell>{service.clientName}</TableCell>
                           <TableCell>{service.technician}</TableCell>
                           <TableCell>{service.department}</TableCell>

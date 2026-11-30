@@ -19,3 +19,5 @@
 - [x] Add staff/client company quotation previews and explain quotation-to-intake field mapping.
 - [x] Ensure Management has all inventory access points and verify role parity.
 - [x] Keep current dashboard metric cards; do not restore Pending Inquiries.
+- [ ] Automatically carry undisbursed completed tickets into later cutoffs, with ticket-level payout tracking and no duplicate expenses.
+- [ ] Verify carry-forward, historical locking, shared-service corrections, and cutoff navigation.

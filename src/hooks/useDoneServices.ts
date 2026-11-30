@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchPayoutPages } from "@/lib/fetchPayoutPages";
 
 interface DoneService {
   serviceId: string;
@@ -31,13 +32,12 @@ const DONE_COLUMNS =
   "rush_fee,vat_requested,is_released,has_pre_order,is_backjob,waiting_for_parts";
 
 const fetchDoneServices = async (): Promise<DoneService[]> => {
-  const { data, error } = await supabase
+  const data = await fetchPayoutPages<any>(() => supabase
     .from("services")
     .select(DONE_COLUMNS)
     .eq("status", "Completed")
     .order("date_completed", { ascending: false })
-    .limit(1000);
-  if (error) throw error;
+    .order("service_id"));
   return (data ?? []).map((r: any) => {
     const technicianList: string[] = Array.isArray(r.technicians)
       ? r.technicians.map((t: any) => String(t ?? "").trim()).filter(Boolean)

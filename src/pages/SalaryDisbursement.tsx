@@ -32,6 +32,9 @@ import {
   type DeductionLine,
 } from "@/lib/commissionPayslipPdf";
 import { downloadPdfBytes, printPdfBytes } from "@/lib/pdfActions";
+import { fetchPayoutPages } from "@/lib/fetchPayoutPages";
+import { useDisbursedPeriods } from "@/hooks/useDisbursedPeriods";
+import { belongsToPayoutCutoff, isCarriedTicket, ticketPaidPeriod } from "@/lib/payoutCarryForward";
 
 /** Current Manila month as "YYYY-MM". */
 const manilaMonthKey = (): string => {
@@ -75,6 +78,7 @@ interface SalaryLog {
 }
 
 interface ServiceRecord {
+  timestamp: string;
   serviceId: string;
   clientName: string;
   device: string;
@@ -106,13 +110,12 @@ const fetchTechnicianServices = async (): Promise<ServiceRecord[]> => {
   // Only completed tickets matter for payouts, and they must be ordered:
   // an unordered wide select gets clipped by the API row cap, which silently
   // dropped tickets and under-reported commissions.
-  const { data, error } = await supabase
+  const data = await fetchPayoutPages<any>(() => supabase
     .from("services")
     .select("service_id, client_name, device_type, final_cost, total_cost, parts_cost, technicians, status, date_completed, last_updated")
     .eq("status", "Completed")
     .order("date_completed", { ascending: false })
-    .limit(1000);
-  if (error) return [];
+    .order("service_id"));
   return (data ?? []).map((s: any) => ({
     serviceId: s.service_id ?? "",
     clientName: s.client_name ?? "",
@@ -246,6 +249,12 @@ const SalaryDisbursement = () => {
     };
   }, [salaryPeriod, year, month]);
 
+  useEffect(() => {
+    setDisbursedList([]);
+    setEditingStaff([]);
+    setAddlDeductions({});
+  }, [selectedMonth, salaryPeriod]);
+
   // Pull attendance for the active period and count days present per staff.
   const { data: periodAttendance = [] } = useQuery({
     queryKey: ["attendance", periodRange.start, periodRange.end],
@@ -354,7 +363,7 @@ const SalaryDisbursement = () => {
     queryFn: fetchSalaryLogs,
     staleTime: 60 * 1000,
   });
-  const { data: allServices = [] } = useQuery({
+  const { data: allServices = [], isSuccess: servicesLoaded } = useQuery({
     queryKey: ["techServices"],
     queryFn: fetchTechnicianServices,
     staleTime: 60 * 1000,
@@ -364,6 +373,8 @@ const SalaryDisbursement = () => {
     queryFn: fetchTransactions,
     staleTime: 60 * 1000,
   });
+
+  const { data: disbursedPeriods = [], isSuccess: payoutsLoaded } = useDisbursedPeriods();
 
   // Payouts already recorded for this cut-off. Read from the database so the
   // Disburse button stays disabled after a refresh — one payout per staff, once.
@@ -396,7 +407,7 @@ const SalaryDisbursement = () => {
     queryFn: async () => {
       const { data } = await supabase
         .from("salary_disbursements")
-        .select("id, staff_id, staff_name, net_pay, period_label, period_start, period_end")
+        .select("id, staff_id, staff_name, net_pay, period_label, period_start, period_end, payout_transaction_id")
         .eq("status", "Disbursed")
         .or(`period_label.eq.${periodLabelFull},and(period_start.eq.${periodRange.start},period_end.eq.${periodRange.end})`);
       return data ?? [];
@@ -455,24 +466,14 @@ const SalaryDisbursement = () => {
     return s === "done" || s.includes("completed");
   };
 
-  // Completed within the selected salary period (1-15 or 16-end), by completion date.
-  const isInPeriod = (timestamp?: string) => {
-    const d = parseManilaDate(timestamp || "");
-    if (!d) return false;
-    const start = parseManilaDate(periodRange.start);
-    const end = parseManilaDate(periodRange.end);
-    if (!start || !end) return false;
-    const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-    return (
-      day >= new Date(start.getFullYear(), start.getMonth(), start.getDate()).getTime() &&
-      day <= new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime()
-    );
-  };
-
+  // Older unclaimed tickets carry forward; paid corrections stay in their original cutoff.
   const periodServices = useMemo(
-    () => allServices.filter((s) => isDoneStatus(s.status) && isInPeriod((s as any).timestamp)),
-    [allServices, periodRange],
+    () => allServices.filter((s) => isDoneStatus(s.status) && belongsToPayoutCutoff(
+      s.serviceId, s.timestamp, periodRange.start, periodRange.end, disbursedPeriods,
+    )),
+    [allServices, periodRange, disbursedPeriods],
   );
+  const carriedCount = periodServices.filter((s) => isCarriedTicket(s.timestamp, periodRange.start)).length;
 
   const getServicesForStaff = (name: string) =>
     periodServices.filter((s) => isAssignedTo(s.technician, name));
@@ -487,34 +488,10 @@ const SalaryDisbursement = () => {
     () => periodServices.map((s) => s.serviceId).filter(Boolean),
     [periodServices],
   );
-  const { data: breakdownMap = {} } = useAllServiceBreakdowns(doneServiceIds);
-  const getAllocatedCommission = (name: string) => {
-    const target = (name || "").trim().toLowerCase();
-    if (!target) return 0;
-    return Object.entries(breakdownMap as Record<string, ServiceBreakdown[]>).reduce(
-      (sum, [serviceId, rows]) => {
-        // Allocation lines with no technician fall back to the ticket's technician
-        // when it has exactly one, so no peso goes unclaimed.
-        const ticketTechs = (periodServices.find((s) => s.serviceId === serviceId)?.technician || "")
-          .split(",")
-          .map((n) => n.trim())
-          .filter(Boolean);
-        const soleTech = ticketTechs.length === 1 ? ticketTechs[0].toLowerCase() : "";
-        return (
-          sum +
-          (rows || [])
-            .filter((r) => {
-              const rowTech = (r.technicianName || "").trim().toLowerCase();
-              return rowTech ? rowTech === target : soleTech === target;
-            })
-            .reduce((s, r) => s + (Number(r.cost) || 0), 0)
-        );
-      },
-      0,
-    );
-  };
-
-
+  const { data: breakdownMap = {}, isSuccess: allocationsLoaded, isFetching: allocationsFetching } = useAllServiceBreakdowns(doneServiceIds);
+  const payoutDataReady = servicesLoaded && payoutsLoaded && (!doneServiceIds.length || allocationsLoaded) && !allocationsFetching;
+  const getAllocatedCommission = (name: string) =>
+    getCommissionRows(name).reduce((sum, row) => sum + row.amount, 0);
 
   const computeFixedFinal = (staff: any) => {
     const salary = parseCurrency(staff.salary) / 2; // Divided by 2 (15th and end of month)
@@ -536,6 +513,10 @@ const SalaryDisbursement = () => {
     Object.entries(breakdownMap as Record<string, ServiceBreakdown[]>).forEach(([serviceId, lines]) => {
       const service = periodServices.find((s) => s.serviceId === serviceId);
       if (!service) return;
+      const staff = serviceBasedStaff.find((s) => s.name.trim().toLowerCase() === target);
+      // A closed payslip does not silently absorb newly allocated backlog.
+      if (staff && isAlreadyPaid(staff) && isCarriedTicket(service.timestamp, periodRange.start)
+        && !ticketPaidPeriod(disbursedPeriods, serviceId)) return;
       const ticketTechs = (service.technician || "")
         .split(",")
         .map((n) => n.trim())
@@ -571,14 +552,14 @@ const SalaryDisbursement = () => {
       const paysCommission = serviceBasedStaff.some((st: any) => isAssignedTo(s.technician, st.name));
       if (!paysCommission) return;
       const lines = (breakdownMap as Record<string, ServiceBreakdown[]>)[s.serviceId] || [];
-      if (!lines.length) missingAllocation += 1;
+      if (!lines.some((line) => line.cost > 0) && !ticketPaidPeriod(disbursedPeriods, s.serviceId)) missingAllocation += 1;
     });
     return { missingAllocation };
-  }, [periodServices, breakdownMap, serviceBasedStaff]);
+  }, [periodServices, breakdownMap, serviceBasedStaff, disbursedPeriods]);
 
   /** Deep link into Completed Services already filtered to this cut-off. */
   const openCompletedServices = (technician?: string, issuesOnly = false) => {
-    const params = new URLSearchParams({ from: periodRange.start, to: periodRange.end });
+    const params = new URLSearchParams({ from: periodRange.start, to: periodRange.end, carry: "1" });
     if (technician) params.set("technician", technician);
     if (issuesOnly) params.set("issues", "1");
     navigate(`/completed-transactions?${params.toString()}`);
@@ -705,6 +686,7 @@ const SalaryDisbursement = () => {
 
 
   const handleDisburse = async (staff: any, finalAmount: number) => {
+    if (!payoutDataReady || disbursing) return;
     if (finalAmount <= 0) {
       toast({ title: "Error", description: "Final amount must be greater than 0", variant: "destructive" });
       return;
@@ -723,124 +705,39 @@ const SalaryDisbursement = () => {
     setEditingStaff((prev) => prev.filter((id) => id !== staff.staffId));
     try {
       const c = computeCalculator(staff);
-      const params = new URLSearchParams();
-      params.append("action", "disburseSalary");
-      params.append("staffId", (staff as any).userId || staff.staffId);
-      params.append("staffName", staff.name);
-      params.append("salaryAmount", finalAmount.toFixed(2));
-      params.append("status", "Disbursed");
-      params.append("disbursedBy", username);
-      params.append("fundSource", fundSource);
-      // Month-scoped label keeps one row per staff per cut-off (the table is
-      // unique on staff + label) and lets paid cut-offs be locked precisely.
-      params.append("periodLabel", periodLabelFull);
-      params.append("periodStart", periodRange.start);
-      params.append("periodEnd", periodRange.end);
-      params.append("monthlySalary", c.monthly.toFixed(2));
-      params.append("workdaysInPeriod", String(workdaysInPeriod));
-      params.append("daysPresent", String(c.days));
-      params.append("dailyRate", c.daily.toFixed(2));
-      params.append("contributionPagibig", c.dPagibig.toFixed(2));
-      params.append("contributionSss", c.dSss.toFixed(2));
-      params.append("contributionPhilhealth", c.dPhilhealth.toFixed(2));
-      params.append("otherDeductions", c.otherDeductions.toFixed(2));
-      params.append("additionalDeductions", JSON.stringify(addlDeductions[staff.staffId] || []));
-      params.append("overtimeHours", String(c.otHours));
-      params.append("overtimePay", c.otPay.toFixed(2));
-      params.append("bonusAllowance", c.bonus.toFixed(2));
-      params.append("grossPay", c.gross.toFixed(2));
-      params.append("totalDeductions", c.totalDeductions.toFixed(2));
-      params.append("netPay", finalAmount.toFixed(2));
-
-      const response = await fetch(DATA_BRIDGE_URL, { method: "POST", body: params });
-      let result: any = null;
-      try { result = await response.json(); } catch { /* CORS */ }
-
-      const isSuccess = (result && (result.status === "success" || result.result === "success")) || (response.ok && result === null);
-
-      if (!isSuccess) {
-        setDisbursedList((prev) => prev.filter((d) => d.staffId !== staff.staffId));
-        toast({ title: "Error", description: result?.message || "Failed to disburse", variant: "destructive" });
-        return;
-      }
-
-      // One expense entry per staff per cut-off: an edited payout overwrites the
-      // existing entry instead of posting a second one.
-      const txDescription = `${staff.name} — ${periodLabelFull}`;
-      const { data: existingTx } = await supabase
-        .from("transactions")
-        .select("id")
-        .eq("type", "Salary Disbursement")
-        .eq("description", txDescription)
-        .limit(1);
-      if (existingTx && existingTx.length > 0) {
-        const { error: updateError } = await supabase
-          .from("transactions")
-          .update({
-            amount: Number(finalAmount.toFixed(2)),
-            status: "Completed",
-            client_name: staff.name,
-            fund_name: fundSource,
-            created_by_name: username,
-            transaction_date: new Date().toISOString(),
-          })
-          .eq("id", (existingTx[0] as any).id);
-        toast({
-          title: "Disbursement Updated",
-          description: updateError
-            ? `${staff.name}'s payout was saved, but the transaction entry could not be updated.`
-            : `${staff.name}'s payout is now ${fmtCurrency(finalAmount)} and the existing transaction was updated.`,
-          variant: updateError ? "destructive" : undefined,
-        });
-        logActivityAsync({
-          serviceId: "SALARY",
-          username,
-          role: userRole || "",
-          activity: `Updated disbursement to ${fmtCurrency(finalAmount)} for ${staff.name} (${periodLabelFull})`,
-        });
-        refetchLogs();
-        queryClient.invalidateQueries({ queryKey: ["salaryDisbursements"] });
-        queryClient.invalidateQueries({ queryKey: ["fundTransactions"] });
-        queryClient.invalidateQueries({ queryKey: ["transactions"] });
-        return;
-      }
-
-      const txParams = new URLSearchParams();
-      txParams.append("action", "addTransaction");
-      txParams.append("transactionType", "Salary Disbursement");
-      txParams.append("category", "Expenses");
-      txParams.append("amount", finalAmount.toFixed(2));
-      txParams.append("description", txDescription);
-      txParams.append("name", staff.name);
-      txParams.append("mop", "Bank Transfer");
-      txParams.append("attendant", username);
-      txParams.append("remarks", `${salaryPeriod} payout for ${staff.name}`);
-      txParams.append("fundSource", fundSource);
-      const txRes = await fetch(DATA_BRIDGE_URL, { method: "POST", body: txParams });
-      let txResult: any = null;
-      try { txResult = await txRes.json(); } catch { /* CORS */ }
-      const txOk = (txResult && (txResult.status === "success" || txResult.result === "success")) || (txRes.ok && txResult === null);
-
+      const serviceBased = serviceBasedStaff.some((s) => s.staffId === staff.staffId);
+      const commissionRows = serviceBased ? getCommissionRows(staff.name) : [];
+      const gross = serviceBased ? commissionRows.reduce((sum, row) => sum + row.amount, 0) : c.gross;
+      const totalDeductions = serviceBased ? addlTotal(staff.staffId) : c.totalDeductions;
+      const payload = {
+        staffId: staff.userId || staff.staffId,
+        periodLabel: periodLabelFull, periodStart: periodRange.start, periodEnd: periodRange.end,
+        fundSource, edit: isEdit,
+        monthlySalary: c.monthly, workdaysInPeriod, daysPresent: c.days, dailyRate: c.daily,
+        contributionPagibig: serviceBased ? 0 : c.dPagibig,
+        contributionSss: serviceBased ? 0 : c.dSss,
+        contributionPhilhealth: serviceBased ? 0 : c.dPhilhealth,
+        otherDeductions: serviceBased ? 0 : c.otherDeductions,
+        additionalDeductions: addlDeductions[staff.staffId] || [],
+        overtimeHours: serviceBased ? 0 : c.otHours, overtimePay: serviceBased ? 0 : c.otPay,
+        bonusAllowance: serviceBased ? 0 : c.bonus,
+        grossPay: gross, totalDeductions, netPay: finalAmount,
+        serviceAllocations: commissionRows.map((row) => ({ serviceId: row.serviceId, amount: row.amount })),
+      };
+      const { error } = await supabase.rpc("save_salary_payout", { _payload: payload });
+      if (error) throw error;
       toast({
-        title: "Disbursed",
-        description: txOk
-          ? `${fmtCurrency(finalAmount)} paid to ${staff.name} and recorded in Transactions.`
-          : `${fmtCurrency(finalAmount)} paid to ${staff.name}, but the transaction entry failed to record.`,
-        variant: txOk ? undefined : "destructive",
-      });
-      logActivityAsync({
-        serviceId: "SALARY",
-        username,
-        role: userRole || "",
-        activity: `Disbursed ${fmtCurrency(finalAmount)} to ${staff.name} for ${periodLabelFull} from ${fundSource}`,
+        title: isEdit ? "Disbursement Updated" : "Disbursed",
+        description: `${fmtCurrency(finalAmount)} paid to ${staff.name} and ${isEdit ? "the existing expense updated" : "recorded in Transactions"}.`,
       });
       refetchLogs();
-      queryClient.invalidateQueries({ queryKey: ["salaryDisbursements"] });
-      queryClient.invalidateQueries({ queryKey: ["fundTransactions"] });
-      queryClient.invalidateQueries({ queryKey: ["transactions"] });
-    } catch {
+      ["salaryDisbursements", "disbursedPeriods", "fundTransactions", "transactions"].forEach((key) =>
+        queryClient.invalidateQueries({ queryKey: [key] }),
+      );
+    } catch (error) {
       setDisbursedList((prev) => prev.filter((d) => d.staffId !== staff.staffId));
-      toast({ title: "Error", description: "Failed to disburse salary", variant: "destructive" });
+      if (isEdit) setEditingStaff((prev) => [...prev, staff.staffId]);
+      toast({ title: "Error", description: error instanceof Error ? error.message : (error as { message?: string })?.message || "Failed to disburse salary", variant: "destructive" });
     } finally {
       setDisbursing(null);
     }
@@ -870,11 +767,9 @@ const SalaryDisbursement = () => {
       toast({ title: "Void failed", description: error.message, variant: "destructive" });
       return;
     }
-    await supabase
-      .from("transactions")
-      .update({ status: "Voided" })
-      .eq("type", "Salary Disbursement")
-      .eq("description", `${staff.name} — ${periodLabelFull}`);
+    const txVoid = supabase.from("transactions").update({ status: "Voided" }).eq("type", "Salary Disbursement");
+    if (row.payout_transaction_id) await txVoid.eq("id", row.payout_transaction_id);
+    else await txVoid.eq("description", `${staff.name} — ${periodLabelFull}`);
     setDisbursedList((prev) => prev.filter((d) => d.staffId !== staff.staffId));
     setEditingStaff((prev) => prev.filter((id) => id !== staff.staffId));
     logActivityAsync({
@@ -917,7 +812,7 @@ const SalaryDisbursement = () => {
       paidTotal: paid.reduce((s, p) => s + p.amount, 0),
       pendingTotal: pending.reduce((s, p) => s + p.amount, 0),
     };
-  }, [fixedStaff, serviceBasedStaff, periodPayouts, disbursedList, addlDeductions, deductions, pagibig, sss, philhealth, daysPresent, dailyRateOverride]);
+  }, [fixedStaff, serviceBasedStaff, periodPayouts, disbursedList, addlDeductions, deductions, pagibig, sss, philhealth, daysPresent, dailyRateOverride, periodServices, breakdownMap, editingStaff]);
 
   // Salary Logs filtering
   const filteredLogs = useMemo(() => {
@@ -1157,7 +1052,7 @@ const SalaryDisbursement = () => {
                                     size="sm"
                                     variant={isDone ? "secondary" : "default"}
                                     onClick={() => handleDisburse(staff, c.net)}
-                                    disabled={disbursing === staff.staffId || c.net <= 0 || isDone}
+                                    disabled={!payoutDataReady || disbursing !== null || c.net <= 0 || isDone}
                                   >
                                     {disbursing === staff.staffId ? <Loader2 className="h-4 w-4 animate-spin" /> : isDone ? "Disbursed" : "Disburse"}
                                   </Button>
@@ -1195,6 +1090,12 @@ const SalaryDisbursement = () => {
               </CardContent>
             </Card>
 
+            {carriedCount > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-y py-3 text-sm">
+                <p><span className="font-semibold">{carriedCount} prior-cutoff tickets</span> · Included in allocation review</p>
+                <Button size="sm" variant="outline" onClick={() => openCompletedServices()}>Review tickets</Button>
+              </div>
+            )}
             {/* Readiness check before any payout */}
             {readiness.missingAllocation > 0 && !warningIgnored && (
               <Card className="border-amber-300 bg-amber-50/60">
@@ -1204,7 +1105,7 @@ const SalaryDisbursement = () => {
                     <div className="text-sm">
                       <p className="font-medium text-amber-900">Not ready for payout</p>
                       <p className="text-xs text-amber-800">
-                        {readiness.missingAllocation} completed ticket{readiness.missingAllocation === 1 ? "" : "s"} in this cut-off have no commission allocated.
+                        {readiness.missingAllocation} completed ticket{readiness.missingAllocation === 1 ? "" : "s"} including prior cutoffs have no commission allocated.
                       </p>
                     </div>
                   </div>
@@ -1335,7 +1236,7 @@ const SalaryDisbursement = () => {
                                     size="sm"
                                     variant={isDone ? "secondary" : "default"}
                                     onClick={() => handleDisburse(staff, final)}
-                                    disabled={disbursing === staff.staffId || final <= 0 || isDone}
+                                    disabled={!payoutDataReady || disbursing !== null || final <= 0 || isDone}
                                   >
                                     {disbursing === staff.staffId ? <Loader2 className="h-4 w-4 animate-spin" /> : isDone ? "Disbursed" : "Disburse"}
                                   </Button>

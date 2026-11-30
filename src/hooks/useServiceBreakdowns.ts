@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchPayoutPages } from "@/lib/fetchPayoutPages";
 
 export interface ServiceBreakdown {
   id: string;
@@ -61,8 +62,10 @@ export const useSaveServiceBreakdowns = () => {
       const { error } = await supabase.from("service_breakdowns").insert(payload);
       if (error) throw error;
     },
-    onSuccess: (_d, vars) =>
-      queryClient.invalidateQueries({ queryKey: ["serviceBreakdowns", vars.serviceId] }),
+    onSuccess: (_d, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["serviceBreakdowns", vars.serviceId] });
+      queryClient.invalidateQueries({ queryKey: ["allServiceBreakdowns"] });
+    },
   });
 };
 
@@ -94,11 +97,12 @@ export const useAllServiceBreakdowns = (serviceIds: string[]) => {
     queryKey: ["allServiceBreakdowns", key],
     queryFn: async (): Promise<Record<string, ServiceBreakdown[]>> => {
       if (serviceIds.length === 0) return {};
-      const { data, error } = await supabase
-        .from("service_breakdowns")
-        .select("*")
-        .in("service_id", serviceIds);
-      if (error) throw error;
+      const data: any[] = [];
+      for (let i = 0; i < serviceIds.length; i += 150) {
+        const ids = serviceIds.slice(i, i + 150);
+        data.push(...await fetchPayoutPages<any>(() => supabase
+          .from("service_breakdowns").select("*").in("service_id", ids).order("id")));
+      }
       const map: Record<string, ServiceBreakdown[]> = {};
       (data ?? []).forEach((r: any) => {
         const row: ServiceBreakdown = {

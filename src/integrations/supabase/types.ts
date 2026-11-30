@@ -1246,9 +1246,11 @@ export type Database = {
           other_deductions: number
           overtime_hours: number
           overtime_pay: number
+          payout_transaction_id: string | null
           period_end: string
           period_label: string
           period_start: string
+          service_allocations: Json
           staff_id: string
           staff_name: string
           status: string
@@ -1275,9 +1277,11 @@ export type Database = {
           other_deductions?: number
           overtime_hours?: number
           overtime_pay?: number
+          payout_transaction_id?: string | null
           period_end: string
           period_label: string
           period_start: string
+          service_allocations?: Json
           staff_id: string
           staff_name: string
           status?: string
@@ -1304,9 +1308,11 @@ export type Database = {
           other_deductions?: number
           overtime_hours?: number
           overtime_pay?: number
+          payout_transaction_id?: string | null
           period_end?: string
           period_label?: string
           period_start?: string
+          service_allocations?: Json
           staff_id?: string
           staff_name?: string
           status?: string
@@ -1315,6 +1321,13 @@ export type Database = {
           workdays_in_period?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "salary_disbursements_payout_transaction_id_fkey"
+            columns: ["payout_transaction_id"]
+            isOneToOne: false
+            referencedRelation: "transactions"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "salary_disbursements_staff_id_fkey"
             columns: ["staff_id"]
@@ -2065,6 +2078,7 @@ export type Database = {
         Args: { _approve: boolean; _ids: string[]; _reason?: string }
         Returns: number
       }
+      save_salary_payout: { Args: { _payload: Json }; Returns: Json }
       set_defect_status: {
         Args: { _id: string; _note?: string; _status: string }
         Returns: undefined
