@@ -1,5 +1,8 @@
 import { displayDate } from "./timezone";
 
+/** Earliest Manila completion date eligible for undisbursed carry-forward. */
+export const CARRY_FORWARD_START_DATE = "2026-11-01";
+
 export interface PayoutAllocation {
   serviceId: string;
   amount: number;
@@ -23,7 +26,7 @@ export const completionDay = (value?: string) => {
 export const ticketPaidPeriod = (periods: TicketPayoutPeriod[], serviceId: string) =>
   periods.find((p) => p.allocations.some((a) => a.serviceId === serviceId)) ?? null;
 
-/** Paid corrections stay in their original cutoff; unclaimed older tickets carry forward. */
+/** Paid corrections stay in their original cutoff; unclaimed tickets from CARRY_FORWARD_START_DATE onward carry forward. */
 export const belongsToPayoutCutoff = (
   serviceId: string,
   completedAt: string | undefined,
@@ -34,7 +37,7 @@ export const belongsToPayoutCutoff = (
   const paid = ticketPaidPeriod(periods, serviceId);
   if (paid) return paid.start === start && paid.end === end;
   const day = completionDay(completedAt);
-  return !!day && day <= end;
+  return !!day && day <= end && (day >= start || day >= CARRY_FORWARD_START_DATE);
 };
 
 export const isCarriedTicket = (completedAt: string | undefined, start: string) => {

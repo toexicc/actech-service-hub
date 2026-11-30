@@ -1,5 +1,5 @@
 # Payout architecture
-- Salary and Completed Services share `payoutCarryForward` eligibility: older unclaimed completed commission tickets remain eligible, and paid ticket corrections stay in the recorded payout cutoff, so missed work cannot disappear or be paid twice.
+- Salary and Completed Services share `payoutCarryForward` eligibility: unclaimed completed commission tickets from the carry-forward start date onward remain eligible, and paid ticket corrections stay in the recorded payout cutoff, so missed work cannot disappear or be paid twice.
 - `salary_disbursements.service_allocations` records ticket membership; never infer payment solely from completion-date overlap. Legacy membership is a one-time snapshot of existing positive allocations.
 - Save salary through `save_salary_payout`, which validates live allocations and atomically saves ticket claims and one linked expense under a transaction lock; edits overwrite that expense.
 - Completed-ticket, allocation, and payout-history reads paginate with stable ordering so the API row cap cannot hide carry-forward work.
