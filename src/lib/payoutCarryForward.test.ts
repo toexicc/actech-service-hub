@@ -54,4 +54,13 @@ describe("automatic payout carry-forward", () => {
   it("voiding a payout restores carry-forward eligibility", () => {
     expect(eligible("PAID", "2026-11-10T04:00:00Z", [])).toBe(true);
   });
+  it("excludes unpaid prior-cutoff tickets when includePrior is off while keeping already-paid tickets anchored", () => {
+    expect(belongsToPayoutCutoff("SKIPPED", "2026-11-10T04:00:00Z", "2026-11-16", "2026-11-30", [firstHalfNov], false)).toBe(false);
+    expect(belongsToPayoutCutoff("CURRENT", "2026-11-20T04:00:00Z", "2026-11-16", "2026-11-30", [firstHalfNov], false)).toBe(true);
+    const paidWithCarry: TicketPayoutPeriod = {
+      staffName: "Technician A", start: "2026-11-16", end: "2026-11-30", label: "End of Month Salary - November 2026",
+      allocations: [{ serviceId: "PAID_CARRIED", amount: 500 }],
+    };
+    expect(belongsToPayoutCutoff("PAID_CARRIED", "2026-11-10T04:00:00Z", "2026-11-16", "2026-11-30", [paidWithCarry], false)).toBe(true);
+  });
 });

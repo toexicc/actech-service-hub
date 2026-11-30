@@ -33,11 +33,13 @@ export const belongsToPayoutCutoff = (
   start: string,
   end: string,
   periods: TicketPayoutPeriod[],
+  includePrior = true,
 ) => {
   const paid = ticketPaidPeriod(periods, serviceId);
   if (paid) return paid.start === start && paid.end === end;
   const day = completionDay(completedAt);
-  return !!day && day <= end && (day >= start || day >= CARRY_FORWARD_START_DATE);
+  if (!day || day > end) return false;
+  return includePrior ? (day >= start || day >= CARRY_FORWARD_START_DATE) : day >= start;
 };
 
 export const isCarriedTicket = (completedAt: string | undefined, start: string) => {

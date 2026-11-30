@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
@@ -177,6 +178,7 @@ const SalaryDisbursement = () => {
   const [editingStaff, setEditingStaff] = useState<string[]>([]);
   const [disbursedList, setDisbursedList] = useState<{ staffId: string; staffName: string; amount: number }[]>([]);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [includePriorCutoffs, setIncludePriorCutoffs] = useState(true);
 
   // Additional deductions (description + amount) per staff, applied to the payout
   // and saved with the disbursement record.
@@ -466,16 +468,26 @@ const SalaryDisbursement = () => {
     return s === "done" || s.includes("completed");
   };
 
-  // Older unclaimed tickets carry forward; paid corrections stay in their original cutoff.
-  const periodServices = useMemo(
+  // Older unclaimed tickets carry forward when toggled on; paid corrections stay in their original cutoff.
+  const allEligibleServices = useMemo(
     () => allServices.filter((s) => {
-      if (!isDoneStatus(s.status) || !belongsToPayoutCutoff(s.serviceId, s.timestamp, periodRange.start, periodRange.end, disbursedPeriods)) return false;
+      if (!isDoneStatus(s.status) || !belongsToPayoutCutoff(s.serviceId, s.timestamp, periodRange.start, periodRange.end, disbursedPeriods, true)) return false;
       if (isCarriedTicket(s.timestamp, periodRange.start) && !ticketPaidPeriod(disbursedPeriods, s.serviceId)) {
         return serviceBasedStaff.some((staff) => isAssignedTo(s.technician, staff.name));
       }
       return true;
     }),
     [allServices, periodRange, disbursedPeriods, serviceBasedStaff],
+  );
+  const availableCarriedCount = useMemo(
+    () => allEligibleServices.filter((s) => isCarriedTicket(s.timestamp, periodRange.start) && !ticketPaidPeriod(disbursedPeriods, s.serviceId)).length,
+    [allEligibleServices, periodRange.start, disbursedPeriods],
+  );
+  const periodServices = useMemo(
+    () => includePriorCutoffs
+      ? allEligibleServices
+      : allEligibleServices.filter((s) => belongsToPayoutCutoff(s.serviceId, s.timestamp, periodRange.start, periodRange.end, disbursedPeriods, false)),
+    [allEligibleServices, includePriorCutoffs, periodRange.start, periodRange.end, disbursedPeriods],
   );
   const carriedCount = periodServices.filter((s) => isCarriedTicket(s.timestamp, periodRange.start)).length;
 
@@ -489,8 +501,8 @@ const SalaryDisbursement = () => {
   // Allocated commissions saved in the Completed Transactions breakdown panel,
   // including undisbursed tickets carried from older cutoffs.
   const doneServiceIds = useMemo(
-    () => periodServices.map((s) => s.serviceId).filter(Boolean),
-    [periodServices],
+    () => allEligibleServices.map((s) => s.serviceId).filter(Boolean),
+    [allEligibleServices],
   );
   const { data: breakdownMap = {}, isSuccess: allocationsLoaded, isFetching: allocationsFetching } = useAllServiceBreakdowns(doneServiceIds);
   const payoutDataReady = servicesLoaded && payoutsLoaded && (!doneServiceIds.length || allocationsLoaded) && !allocationsFetching;
@@ -563,7 +575,7 @@ const SalaryDisbursement = () => {
 
   /** Deep link into Completed Services already filtered to this cut-off. */
   const openCompletedServices = (technician?: string, issuesOnly = false) => {
-    const params = new URLSearchParams({ from: periodRange.start, to: periodRange.end, carry: "1" });
+    const params = new URLSearchParams({ from: periodRange.start, to: periodRange.end, carry: includePriorCutoffs ? "1" : "0" });
     if (technician) params.set("technician", technician);
     if (issuesOnly) params.set("issues", "1");
     navigate(`/completed-transactions?${params.toString()}`);
@@ -1094,12 +1106,32 @@ const SalaryDisbursement = () => {
               </CardContent>
             </Card>
 
-            {carriedCount > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-y py-3 text-sm">
-                <p><span className="font-semibold">{carriedCount} prior-cutoff tickets</span> · Included in allocation review</p>
-                <Button size="sm" variant="outline" onClick={() => openCompletedServices()}>Review tickets</Button>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-y py-3 text-sm">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2">
+                  <Switch
+                    id="salary-include-prior-cutoffs"
+                    checked={includePriorCutoffs}
+                    onCheckedChange={setIncludePriorCutoffs}
+                  />
+                  <Label htmlFor="salary-include-prior-cutoffs" className="cursor-pointer font-medium">
+                    Prior cutoffs
+                  </Label>
+                </div>
+                {availableCarriedCount > 0 ? (
+                  <p className="text-muted-foreground">
+                    <span className="font-semibold text-foreground">{availableCarriedCount} prior-cutoff ticket{availableCarriedCount === 1 ? "" : "s"}</span>
+                    {" · "}
+                    {includePriorCutoffs ? "Included in totals and payout" : "Excluded — paying current cutoff only"}
+                  </p>
+                ) : (
+                  <p className="text-muted-foreground">No prior-cutoff tickets to carry forward</p>
+                )}
               </div>
-            )}
+              {availableCarriedCount > 0 && (
+                <Button size="sm" variant="outline" onClick={() => openCompletedServices()}>Review tickets</Button>
+              )}
+            </div>
             {/* Readiness check before any payout */}
             {readiness.missingAllocation > 0 && !warningIgnored && (
               <Card className="border-amber-300 bg-amber-50/60">
@@ -1109,7 +1141,7 @@ const SalaryDisbursement = () => {
                     <div className="text-sm">
                       <p className="font-medium text-amber-900">Not ready for payout</p>
                       <p className="text-xs text-amber-800">
-                        {readiness.missingAllocation} completed ticket{readiness.missingAllocation === 1 ? "" : "s"} including prior cutoffs have no commission allocated.
+                        {readiness.missingAllocation} completed ticket{readiness.missingAllocation === 1 ? "" : "s"}{includePriorCutoffs && availableCarriedCount > 0 ? " including prior cutoffs" : " in this cut-off"} have no commission allocated.
                       </p>
                     </div>
                   </div>
@@ -1272,6 +1304,37 @@ const SalaryDisbursement = () => {
                           );
                         })}
                       </TableBody>
+                      <TableFooter>
+                        {(() => {
+                          const totals = serviceBasedStaff.reduce(
+                            (acc, staff: any) => {
+                              const rows = getCommissionRows(staff.name);
+                              const allocated = rows.reduce((s, r) => s + r.amount, 0);
+                              const extra = addlTotal(staff.staffId);
+                              acc.serviceCost += getServiceCostTotal(staff.name);
+                              acc.tickets += rows.length;
+                              acc.allocated += allocated;
+                              acc.extra += extra;
+                              acc.final += allocated - extra;
+                              return acc;
+                            },
+                            { serviceCost: 0, tickets: 0, allocated: 0, extra: 0, final: 0 },
+                          );
+                          return (
+                            <TableRow className="font-semibold">
+                              <TableCell colSpan={2}>
+                                Total ({includePriorCutoffs && carriedCount > 0 ? "with prior cutoffs" : "current cutoff only"})
+                              </TableCell>
+                              <TableCell>{fmtCurrency(totals.serviceCost)}</TableCell>
+                              <TableCell>{totals.tickets}</TableCell>
+                              <TableCell className="text-orange-600">{fmtCurrency(totals.allocated)}</TableCell>
+                              <TableCell>{totals.extra > 0 ? `−${fmtCurrency(totals.extra)}` : "Php 0.00"}</TableCell>
+                              <TableCell className="font-bold">{fmtCurrency(totals.final)}</TableCell>
+                              <TableCell colSpan={2} />
+                            </TableRow>
+                          );
+                        })()}
+                      </TableFooter>
                     </Table>
                   </div>
                 )}

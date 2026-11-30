@@ -73,7 +73,9 @@ const CompletedTransactions = () => {
     if (from) setStartDate(new Date(`${from}T00:00:00`));
     if (to) setEndDate(new Date(`${to}T00:00:00`));
     if (tech) setTechnicianFilter(tech);
-    if (searchParams.get("carry") === "1") setIncludePriorCutoffs(true);
+    const carry = searchParams.get("carry");
+    if (carry === "1") setIncludePriorCutoffs(true);
+    else if (carry === "0") setIncludePriorCutoffs(false);
     if (searchParams.get("issues") === "1") {
       setIssuesOnly(true);
       setPaidFilter("all"); // an unpaid ticket can also be missing its allocation
