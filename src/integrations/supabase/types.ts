@@ -1436,6 +1436,7 @@ export type Database = {
           device_accessories: string[]
           device_annotation_notes: string | null
           device_annotation_path: string | null
+          device_back_at: string | null
           device_notes: string | null
           device_out_with_client: boolean
           device_password: string | null
@@ -1490,6 +1491,7 @@ export type Database = {
           receiving_staff: string | null
           released_at: string | null
           remarks: string | null
+          repair_approved_at: string | null
           repair_time_frame: string | null
           rto_reason: string | null
           rush_fee: boolean
@@ -1545,6 +1547,7 @@ export type Database = {
           device_accessories?: string[]
           device_annotation_notes?: string | null
           device_annotation_path?: string | null
+          device_back_at?: string | null
           device_notes?: string | null
           device_out_with_client?: boolean
           device_password?: string | null
@@ -1599,6 +1602,7 @@ export type Database = {
           receiving_staff?: string | null
           released_at?: string | null
           remarks?: string | null
+          repair_approved_at?: string | null
           repair_time_frame?: string | null
           rto_reason?: string | null
           rush_fee?: boolean
@@ -1654,6 +1658,7 @@ export type Database = {
           device_accessories?: string[]
           device_annotation_notes?: string | null
           device_annotation_path?: string | null
+          device_back_at?: string | null
           device_notes?: string | null
           device_out_with_client?: boolean
           device_password?: string | null
@@ -1708,6 +1713,7 @@ export type Database = {
           receiving_staff?: string | null
           released_at?: string | null
           remarks?: string | null
+          repair_approved_at?: string | null
           repair_time_frame?: string | null
           rto_reason?: string | null
           rush_fee?: boolean
