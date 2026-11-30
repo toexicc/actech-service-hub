@@ -511,7 +511,7 @@ const CompletedTransactions = () => {
           </CardContent>
         </Card>
 
-        <TallyLine start={startDate} end={endDate} />
+        {!(includePriorCutoffs && dateBasis === "completed" && startDate && endDate) && <TallyLine start={startDate} end={endDate} />}
 
 
         {/* Services Table */}

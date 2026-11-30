@@ -21,7 +21,7 @@ import { Loader2, Search, CalendarIcon, ChevronLeft, ChevronRight, Printer, Down
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { logActivityAsync } from "@/lib/activityLogger";
-import { displayDate, parseManilaDate } from "@/lib/timezone";
+import { displayDate } from "@/lib/timezone";
 import { supabase } from "@/integrations/supabase/client";
 import { useAllServiceBreakdowns, type ServiceBreakdown } from "@/hooks/useServiceBreakdowns";
 import { useFilterPersistence } from "@/hooks/useFilterPersistence";
@@ -468,10 +468,14 @@ const SalaryDisbursement = () => {
 
   // Older unclaimed tickets carry forward; paid corrections stay in their original cutoff.
   const periodServices = useMemo(
-    () => allServices.filter((s) => isDoneStatus(s.status) && belongsToPayoutCutoff(
-      s.serviceId, s.timestamp, periodRange.start, periodRange.end, disbursedPeriods,
-    )),
-    [allServices, periodRange, disbursedPeriods],
+    () => allServices.filter((s) => {
+      if (!isDoneStatus(s.status) || !belongsToPayoutCutoff(s.serviceId, s.timestamp, periodRange.start, periodRange.end, disbursedPeriods)) return false;
+      if (isCarriedTicket(s.timestamp, periodRange.start) && !ticketPaidPeriod(disbursedPeriods, s.serviceId)) {
+        return serviceBasedStaff.some((staff) => isAssignedTo(s.technician, staff.name));
+      }
+      return true;
+    }),
+    [allServices, periodRange, disbursedPeriods, serviceBasedStaff],
   );
   const carriedCount = periodServices.filter((s) => isCarriedTicket(s.timestamp, periodRange.start)).length;
 
@@ -483,7 +487,7 @@ const SalaryDisbursement = () => {
   };
 
   // Allocated commissions saved in the Completed Transactions breakdown panel,
-  // limited to tickets completed within the active salary period.
+  // including undisbursed tickets carried from older cutoffs.
   const doneServiceIds = useMemo(
     () => periodServices.map((s) => s.serviceId).filter(Boolean),
     [periodServices],
@@ -718,7 +722,7 @@ const SalaryDisbursement = () => {
         contributionSss: serviceBased ? 0 : c.dSss,
         contributionPhilhealth: serviceBased ? 0 : c.dPhilhealth,
         otherDeductions: serviceBased ? 0 : c.otherDeductions,
-        additionalDeductions: addlDeductions[staff.staffId] || [],
+        additionalDeductions: (addlDeductions[staff.staffId] || []).map((line) => ({ description: line.description, amount: line.amount })),
         overtimeHours: serviceBased ? 0 : c.otHours, overtimePay: serviceBased ? 0 : c.otPay,
         bonusAllowance: serviceBased ? 0 : c.bonus,
         grossPay: gross, totalDeductions, netPay: finalAmount,
@@ -1127,7 +1131,7 @@ const SalaryDisbursement = () => {
                 <div className="min-w-0">
                   <CardTitle className="text-lg">Service Based Employees</CardTitle>
                   <p className="text-xs text-muted-foreground">
-                    Commissions count only tickets completed {displayDate(periodRange.start, "MMM dd")} – {displayDate(periodRange.end, "MMM dd, yyyy")} ({salaryPeriod}). Allocations saved in Completed Services are the only source of the payout. Daily rate = monthly salary ÷ {workdaysInMonth} workdays in {displayDate(periodRange.start, "MMMM yyyy")} (Sundays excluded), so both cut-offs together pay exactly one month.
+                    {displayDate(periodRange.start, "MM/dd/yyyy")} – {displayDate(periodRange.end, "MM/dd/yyyy")} · {salaryPeriod}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2 shrink-0">
