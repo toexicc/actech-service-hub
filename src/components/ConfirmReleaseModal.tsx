@@ -7,6 +7,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -19,12 +29,18 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { moveQueueEntry, type QueueEntry } from "@/hooks/useQueueEntries";
+import { useServicePayments } from "@/hooks/useServicePayments";
 import { logTicketActivity } from "@/lib/activityLogger";
+import {
+  buildReleaseActivityLog,
+  computeTicketReleaseBalance,
+  formatReleasePeso,
+} from "@/lib/releasePaymentCheck";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { fetchStaffList, type StaffMember } from "@/lib/staffList";
 import { supabase } from "@/integrations/supabase/client";
-import { CheckCircle2, Search } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Search } from "lucide-react";
 
 const DELIVERY_OPTION = "AC Tech Delivery - Harly";
 
@@ -49,6 +65,13 @@ interface TicketInfo {
   adminReps: string;
   technicians: string;
   receivingStaff: string;
+  finalCost: number | null;
+  serviceCost: number | null;
+  discount: number | null;
+  initialPayment: number | null;
+  vatRequested: boolean;
+  rushFee: boolean;
+  quotedBreakdown: unknown;
 }
 
 const Row = ({ label, value }: { label: string; value?: string | null }) => (
@@ -65,7 +88,7 @@ const Row = ({ label, value }: { label: string; value?: string | null }) => (
  */
 export const ConfirmReleaseModal = ({ entry, manual, prefillServiceId, onOpenChange, onReleased }: Props) => {
   const { toast } = useToast();
-  const { profile, user } = useAuth();
+  const { profile, user, roles } = useAuth();
   const open = !!entry || !!manual;
 
   const [releasedFrom, setReleasedFrom] = useState("");
@@ -79,8 +102,23 @@ export const ConfirmReleaseModal = ({ entry, manual, prefillServiceId, onOpenCha
   const [lookupId, setLookupId] = useState("");
   const [looking, setLooking] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
+  const [loadingTicket, setLoadingTicket] = useState(false);
+  const [unpaidWarningOpen, setUnpaidWarningOpen] = useState(false);
 
   const releasedBy = profile?.name || user?.email || "Unknown staff";
+  const confirmedByLabel = useMemo(() => {
+    const meta = [user?.email, roles.length ? roles.join("/") : null].filter(Boolean).join(" · ");
+    return meta ? `${releasedBy} (${meta})` : releasedBy;
+  }, [releasedBy, user?.email, roles]);
+
+  const activeServiceId = entry?.service_id || ticket?.serviceId || undefined;
+  const { data: paymentsSummary, isLoading: loadingPayments } = useServicePayments(
+    open ? activeServiceId : undefined,
+  );
+  const payment = useMemo(
+    () => computeTicketReleaseBalance(ticket, paymentsSummary?.transactionsPaid ?? 0),
+    [ticket, paymentsSummary?.transactionsPaid],
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -93,11 +131,12 @@ export const ConfirmReleaseModal = ({ entry, manual, prefillServiceId, onOpenCha
     const { data } = await supabase
       .from("services")
       .select(
-        "service_id, client_name, contact_number, device_type, brand, model, admin_reps, technicians, receiving_staff",
+        "service_id, client_name, contact_number, device_type, brand, model, admin_reps, technicians, receiving_staff, final_cost, service_cost, discount, initial_payment, vat_requested, rush_fee, quoted_breakdown",
       )
       .eq("service_id", serviceId.trim())
       .maybeSingle();
     if (!data) return null;
+    const row = data as any;
     return {
       serviceId: data.service_id,
       clientName: data.client_name,
@@ -108,6 +147,13 @@ export const ConfirmReleaseModal = ({ entry, manual, prefillServiceId, onOpenCha
       adminReps: (data.admin_reps ?? []).filter(Boolean).join(", "),
       technicians: (data.technicians ?? []).filter(Boolean).join(", "),
       receivingStaff: data.receiving_staff ?? "",
+      finalCost: row.final_cost != null ? Number(row.final_cost) : null,
+      serviceCost: row.service_cost != null ? Number(row.service_cost) : null,
+      discount: row.discount != null ? Number(row.discount) : null,
+      initialPayment: row.initial_payment != null ? Number(row.initial_payment) : null,
+      vatRequested: !!row.vat_requested,
+      rushFee: !!row.rush_fee,
+      quotedBreakdown: row.quoted_breakdown,
     };
   };
 
@@ -115,12 +161,18 @@ export const ConfirmReleaseModal = ({ entry, manual, prefillServiceId, onOpenCha
   useEffect(() => {
     if (!entry?.service_id) {
       if (entry) setTicket(null);
+      setLoadingTicket(false);
       return;
     }
     let active = true;
-    loadTicket(entry.service_id).then((t) => {
-      if (active) setTicket(t);
-    });
+    setLoadingTicket(true);
+    loadTicket(entry.service_id)
+      .then((t) => {
+        if (active) setTicket(t);
+      })
+      .finally(() => {
+        if (active) setLoadingTicket(false);
+      });
     return () => {
       active = false;
     };
@@ -170,11 +222,13 @@ export const ConfirmReleaseModal = ({ entry, manual, prefillServiceId, onOpenCha
 
   const close = () => {
     setReleasedFrom("");
+    setReleasedFromSecondary("");
     setReceivedBy("");
     setNotes("");
     setTicket(null);
     setLookupId("");
     setLookupError(null);
+    setUnpaidWarningOpen(false);
     onOpenChange(false);
   };
 
@@ -193,21 +247,26 @@ export const ConfirmReleaseModal = ({ entry, manual, prefillServiceId, onOpenCha
     setTicket(found);
   };
 
-  const confirm = async () => {
+  const validateBeforeRelease = (): string | null | false => {
     if (!releasedFrom) {
       toast({ title: "Select who holds the device", variant: "destructive" });
-      return;
+      return false;
     }
     if (releasedFrom === DELIVERY_OPTION && !releasedFromSecondary) {
       toast({ title: "Select the staff who handed the device to delivery", variant: "destructive" });
-      return;
+      return false;
     }
     const serviceId = entry?.service_id || ticket?.serviceId || null;
     if (!entry && !serviceId) {
       toast({ title: "Search a Service ID first", variant: "destructive" });
-      return;
+      return false;
     }
 
+    return serviceId;
+  };
+
+  const executeRelease = async (serviceId: string | null) => {
+    setUnpaidWarningOpen(false);
     setSaving(true);
     if (entry) {
       const { error } = await moveQueueEntry(entry.id, "completed");
@@ -230,41 +289,49 @@ export const ConfirmReleaseModal = ({ entry, manual, prefillServiceId, onOpenCha
         } as any)
         .eq("service_id", serviceId);
 
-      logTicketActivity(
-        serviceId,
-        entry
-          ? `Device released to client (queue ${entry.display_code})`
-          : "Device released to client (manual release)",
-        {
-          queue_code: entry?.display_code ?? null,
-          manual_release: !entry,
-          client_name: summary.clientName,
-          assigned_admin: ticket?.adminReps || null,
-          assigned_technician: ticket?.technicians || null,
-          handling_staff: ticket?.receivingStaff || null,
-          released_from:
-            releasedFrom === DELIVERY_OPTION
-              ? `${DELIVERY_OPTION} (via ${releasedFromSecondary})`
-              : releasedFrom,
-          released_by: releasedBy,
-          received_by: receivedBy.trim() || summary.clientName,
-          release_notes: notes.trim() || null,
-        },
-      );
+      const { action, details } = buildReleaseActivityLog({
+        queueCode: entry?.display_code ?? null,
+        clientName: summary.clientName,
+        adminReps: ticket?.adminReps || "",
+        technicians: ticket?.technicians || "",
+        receivingStaff: ticket?.receivingStaff || "",
+        releasedFrom,
+        releasedFromSecondary,
+        deliveryOption: DELIVERY_OPTION,
+        releasedBy,
+        confirmedByLabel,
+        receivedBy,
+        notes,
+        payment,
+      });
+      logTicketActivity(serviceId, action, details);
     }
 
     toast({
-      title: "Released",
+      title: payment.isUnpaid ? "Released (Unpaid)" : "Released",
       description: entry
-        ? `${entry.display_code} confirmed released and logged.`
-        : `${serviceId} confirmed released and logged.`,
+        ? `${entry.display_code} confirmed released${payment.isUnpaid ? ` with ${formatReleasePeso(payment.balance)} balance` : ""} and logged.`
+        : `${serviceId} confirmed released${payment.isUnpaid ? ` with ${formatReleasePeso(payment.balance)} balance` : ""} and logged.`,
     });
     onReleased?.();
     close();
   };
 
+  const handleConfirmClick = async () => {
+    const serviceId = validateBeforeRelease();
+    if (serviceId === false) return;
+    if (serviceId && payment.isUnpaid) {
+      setUnpaidWarningOpen(true);
+      return;
+    }
+    await executeRelease(serviceId);
+  };
+
+  const checkingBalance = !!activeServiceId && (loadingTicket || loadingPayments || looking);
+
   return (
-    <Dialog open={open} onOpenChange={(o) => (!o ? close() : undefined)}>
+    <>
+      <Dialog open={open} onOpenChange={(o) => (!o ? close() : undefined)}>
       <DialogContent className="max-w-md !flex !flex-col max-h-[95dvh]">
         <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center gap-2">
@@ -317,6 +384,25 @@ export const ConfirmReleaseModal = ({ entry, manual, prefillServiceId, onOpenCha
               <Row label="Assigned admin" value={ticket?.adminReps} />
               <Row label="Assigned technician" value={ticket?.technicians} />
               <Row label="Handling staff" value={ticket?.receivingStaff} />
+              {activeServiceId && (
+                <>
+                  <div className="my-2 border-t" />
+                  <div className="flex items-center justify-between gap-3 py-1 text-sm">
+                    <span className="shrink-0 text-muted-foreground">Payment status</span>
+                    {checkingBalance ? (
+                      <span className="text-xs text-muted-foreground">Checking…</span>
+                    ) : payment.isUnpaid ? (
+                      <span className="font-semibold text-destructive">
+                        Unpaid · {formatReleasePeso(payment.balance)} due
+                      </span>
+                    ) : (
+                      <span className="font-medium text-emerald-600">
+                        {payment.total > 0 ? "Paid in full" : "No balance due"}
+                      </span>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           )}
 
@@ -397,13 +483,64 @@ export const ConfirmReleaseModal = ({ entry, manual, prefillServiceId, onOpenCha
             Cancel
           </Button>
           <Button
-            onClick={confirm}
-            disabled={saving || !releasedFrom || (releasedFrom === DELIVERY_OPTION && !releasedFromSecondary) || (!entry && !ticket)}
+            onClick={handleConfirmClick}
+            disabled={
+              saving ||
+              checkingBalance ||
+              !releasedFrom ||
+              (releasedFrom === DELIVERY_OPTION && !releasedFromSecondary) ||
+              (!entry && !ticket)
+            }
           >
-            {saving ? "Releasing…" : "Confirm release"}
+            {saving ? "Releasing…" : checkingBalance ? "Checking balance…" : "Confirm release"}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+      <AlertDialog open={unpaidWarningOpen} onOpenChange={setUnpaidWarningOpen}>
+        <AlertDialogContent className="max-w-md !flex !flex-col max-h-[95dvh]">
+          <AlertDialogHeader className="shrink-0">
+            <AlertDialogTitle className="flex items-center gap-2 text-destructive">
+              <AlertTriangle className="h-5 w-5 shrink-0" />
+              Unpaid Service Warning
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This ticket still has an unpaid balance. Confirming will release the device without full
+              payment and log this override under your account ({releasedBy}).
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          <div className="min-h-0 flex-1 overflow-y-auto space-y-3">
+            <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3">
+              <Row label="Service ID" value={summary.serviceId} />
+              <Row label="Client" value={summary.clientName} />
+              <Row label="Device" value={summary.device} />
+              <div className="my-2 border-t border-destructive/20" />
+              <Row label="Total cost" value={formatReleasePeso(payment.total)} />
+              <Row label="Amount paid" value={formatReleasePeso(payment.paid)} />
+              <div className="flex items-center justify-between gap-3 pt-1 text-sm font-semibold text-destructive">
+                <span>Remaining balance</span>
+                <span>{formatReleasePeso(payment.balance)}</span>
+              </div>
+            </div>
+          </div>
+
+          <AlertDialogFooter className="shrink-0">
+            <AlertDialogCancel disabled={saving}>Go back</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                void executeRelease(entry?.service_id || ticket?.serviceId || null);
+              }}
+              disabled={saving}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {saving ? "Releasing…" : "Proceed with unpaid release"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 };
