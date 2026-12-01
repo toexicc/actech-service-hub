@@ -2,11 +2,13 @@
 // Uses service role for the insert; verifies password via a transient signInWithPassword call
 // on a separate client instance so no session is persisted.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { corsHeaders as sdkCorsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { isLateTapIn } from "./lateness.ts";
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
+  ...sdkCorsHeaders,
   "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-kiosk-device, x-kiosk-key",
+    `${sdkCorsHeaders["Access-Control-Allow-Headers"]}, x-kiosk-device, x-kiosk-key`,
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
@@ -154,8 +156,8 @@ Deno.serve(async (req) => {
     const { date, hour, minute } = manilaParts(now);
     const logDate = date;
 
-    // Late if Time In after 10:10 AM Manila (10-minute grace); Overtime if Time Out after 7:00 PM Manila.
-    const lateNow = action === "in" && (hour > 10 || (hour === 10 && minute > 10));
+    // Late if Time In after 10:00 AM Manila (no grace); Overtime if Time Out after 7:00 PM Manila.
+    const lateNow = isLateTapIn(action, hour, minute);
     const overtimeNow = action === "out" && (hour > 19 || (hour === 19 && minute > 0));
 
     // Upsert: one row per staff per day.
