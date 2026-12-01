@@ -15,6 +15,7 @@ export interface PartRequestRow {
   requested_by: string | null;
   requested_by_name: string | null;
   notes: string | null;
+  inventory_remarks: string | null;
   acknowledged_at: string | null;
   acknowledged_by_name: string | null;
   approved_at: string | null;
@@ -35,7 +36,7 @@ export interface PartRequestRow {
 }
 
 const COLUMNS =
-  "id,request_id,part_id,part_name,brand,device_model,quantity,status,service_id,requested_by,requested_by_name,notes,acknowledged_at,acknowledged_by_name,approved_at,approved_by_name,cancelled_at,cancelled_reason,created_at,updated_at,kind,return_reason,after_lock,defect_status,defect_note,defect_updated_at,defect_updated_by_name";
+  "id,request_id,part_id,part_name,brand,device_model,quantity,status,service_id,requested_by,requested_by_name,notes,inventory_remarks,acknowledged_at,acknowledged_by_name,approved_at,approved_by_name,cancelled_at,cancelled_reason,created_at,updated_at,kind,return_reason,after_lock,defect_status,defect_note,defect_updated_at,defect_updated_by_name";
 
 /** Every request, newest first (Inventory → Requests and the overview). */
 export const usePartRequestsAll = () =>
@@ -217,6 +218,30 @@ export async function setPartRequestStatus(
   const { error } = await (supabase as any).from("part_requests").update(patch).eq("id", r.id);
   if (error) throw new Error(error.message);
   await notify(r, "Part request update", `${label(r)}${r.service_id ? ` for ${r.service_id}` : ""} is now: ${status}.`, opts.byId);
+}
+
+/** Inventory remark/timeline update on an ordering request; shown on the ticket's Requests list. */
+export async function updatePartRequestRemark(
+  r: PartRequestRow,
+  remark: string,
+  opts: { byName: string; byId?: string | null },
+): Promise<void> {
+  const cleaned = remark.trim() || null;
+  const patch: Record<string, unknown> = { inventory_remarks: cleaned };
+  if (!r.acknowledged_at) {
+    patch.acknowledged_at = new Date().toISOString();
+    patch.acknowledged_by_name = opts.byName;
+  }
+  const { error } = await (supabase as any).from("part_requests").update(patch).eq("id", r.id);
+  if (error) throw new Error(error.message);
+  if (cleaned) {
+    await notify(
+      r,
+      "Part request update",
+      `${opts.byName} left an update on ${label(r)}${r.service_id ? ` (${r.service_id})` : ""}: ${cleaned}`,
+      opts.byId,
+    );
+  }
 }
 
 /** Inventory has seen the request. */

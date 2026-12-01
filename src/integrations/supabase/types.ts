@@ -895,6 +895,7 @@ export type Database = {
           device_model: string | null
           id: string
           inquiry_id: string | null
+          inventory_remarks: string | null
           kind: string
           notes: string | null
           part_id: string | null
@@ -926,6 +927,7 @@ export type Database = {
           device_model?: string | null
           id?: string
           inquiry_id?: string | null
+          inventory_remarks?: string | null
           kind?: string
           notes?: string | null
           part_id?: string | null
@@ -957,6 +959,7 @@ export type Database = {
           device_model?: string | null
           id?: string
           inquiry_id?: string | null
+          inventory_remarks?: string | null
           kind?: string
           notes?: string | null
           part_id?: string | null

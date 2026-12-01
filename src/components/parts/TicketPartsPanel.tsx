@@ -9,13 +9,13 @@ import { useInventory, type InventoryItem } from "@/hooks/useInventory";
 import { createPartRequest, useRefreshAfterRequest, useTicketPartRequests, type PartRequestRow } from "@/hooks/usePartRequests";
 import {
   initialRequestStatus,
-  isApprovedRequest,
   isOpenRequest,
   isPartsLocked,
   matchesPartSearch,
   noPartAdditions,
   partsUsedText,
   returnableQty,
+  visibleTicketRequests,
 } from "@/lib/partRequests";
 import { parsePartsUsed } from "@/lib/partsStock";
 import { formatManilaDate } from "@/lib/timezone";
@@ -125,6 +125,7 @@ export function TicketPartsPanel({ serviceId, partsUsed, status, device, initial
   }, [search, inventory, byId]);
 
   const openCount = requests.filter((r) => isOpenRequest(r.status)).length;
+  const displayedRequests = useMemo(() => visibleTicketRequests(requests), [requests]);
   const myName = profile?.name || sessionStorage.getItem("userFullName") || "Staff";
 
   const startDraft = (key: string) => {
@@ -290,11 +291,11 @@ export function TicketPartsPanel({ serviceId, partsUsed, status, device, initial
         </p>
         {requestsLoading ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
-        ) : requests.length === 0 ? (
+        ) : displayedRequests.length === 0 ? (
           <p className="text-sm text-muted-foreground">No requests yet.</p>
         ) : (
           <ul className="space-y-2">
-            {requests.map((r) => {
+            {displayedRequests.map((r) => {
               const open = isOpenRequest(r.status);
               const mine = !!user?.id && r.requested_by === user.id;
               const stock = r.part_id ? byId.get(r.part_id.toLowerCase()) : undefined;
@@ -322,11 +323,11 @@ export function TicketPartsPanel({ serviceId, partsUsed, status, device, initial
                     </div>
                   )}
                   {r.notes && <p className="mt-1 text-xs">{r.notes}</p>}
-                  {isApprovedRequest(r.status) && r.approved_by_name && (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Approved by {r.approved_by_name}
-                      {isReturn && r.return_reason === "defective" && r.defect_status ? ` · Defective part: ${r.defect_status}` : ""}
-                    </p>
+                  {r.inventory_remarks && (
+                    <div className="mt-1.5 rounded-md border border-warning/30 bg-warning/10 px-2.5 py-1.5 text-xs">
+                      <span className="font-medium text-warning">Inventory update:</span>{" "}
+                      <span className="text-foreground">{r.inventory_remarks}</span>
+                    </div>
                   )}
                   {r.status === "Cancelled" && r.cancelled_reason && (
                     <p className="mt-1 text-xs text-muted-foreground">Reason: {r.cancelled_reason}</p>

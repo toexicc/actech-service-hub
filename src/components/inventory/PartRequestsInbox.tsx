@@ -14,11 +14,13 @@ import {
   acknowledgePartRequest,
   setDefectStatus,
   setPartRequestStatus,
+  updatePartRequestRemark,
   useRefreshAfterRequest,
   usePartRequestsAll,
   type PartRequestRow,
 } from "@/hooks/usePartRequests";
 import {
+  canHaveInventoryRemark,
   DEFECT_STATUSES,
   isApprovedRequest,
   isDefectSettled,
@@ -102,6 +104,7 @@ export function PartRequestsInbox({ compact = false }: { stockByPart?: Map<strin
         r.approved_by_name,
         r.device_model,
         r.notes,
+        r.inventory_remarks,
         r.defect_status,
         r.defect_note,
         t?.client_name,
@@ -244,6 +247,11 @@ export function PartRequestsInbox({ compact = false }: { stockByPart?: Map<strin
                       {r.acknowledged_by_name && open && ` · seen by ${r.acknowledged_by_name}`}
                     </p>
                     {r.notes && <p className="text-xs">{r.notes}</p>}
+                    {r.inventory_remarks && !(open && !ret && hasInventoryAccess && canHaveInventoryRemark(r.status)) && (
+                      <p className="text-xs">
+                        <span className="font-medium text-warning">Inventory update:</span> {r.inventory_remarks}
+                      </p>
+                    )}
                     {ret && open && (
                       <p className="text-xs text-muted-foreground">
                         {r.return_reason === "defective"
@@ -299,6 +307,9 @@ export function PartRequestsInbox({ compact = false }: { stockByPart?: Map<strin
                     </div>
                   )}
                 </div>
+                {open && !ret && hasInventoryAccess && canHaveInventoryRemark(r.status) && (
+                  <OrderingRemarkControl row={r} by={by} onSaved={refresh} />
+                )}
                 {view === "defective" && <DefectiveControls row={r} canEdit={hasInventoryAccess} onSaved={refresh} />}
               </div>
             );
@@ -309,6 +320,53 @@ export function PartRequestsInbox({ compact = false }: { stockByPart?: Map<strin
       <ApproveRequestDialog request={approving} onOpenChange={(o) => !o && setApproving(null)} />
       <CancelRequestDialog request={declining} mode="decline" onOpenChange={(o) => !o && setDeclining(null)} />
     </Card>
+  );
+}
+
+/** Simple remark box for For Ordering / Ordering / Ordered requests so inventory can share a timeline with the requester. */
+function OrderingRemarkControl({
+  row,
+  by,
+  onSaved,
+}: {
+  row: PartRequestRow;
+  by: { byName: string; byId: string | null };
+  onSaved: () => void;
+}) {
+  const { toast } = useToast();
+  const [remark, setRemark] = useState(row.inventory_remarks || "");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setRemark(row.inventory_remarks || "");
+  }, [row.inventory_remarks]);
+
+  const changed = remark.trim() !== (row.inventory_remarks || "").trim();
+  const save = async () => {
+    setBusy(true);
+    try {
+      await updatePartRequestRemark(row, remark, by);
+      toast({ title: remark.trim() ? "Inventory update saved" : "Inventory update cleared" });
+      onSaved();
+    } catch (e) {
+      toast({ title: "Could not save remark", description: e instanceof Error ? e.message : "Please try again.", variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mt-3 flex flex-col gap-2 border-t pt-3 sm:flex-row sm:items-center">
+      <Input
+        className="h-9 flex-1 text-sm"
+        placeholder="Add update or timeline for requester (e.g. ETA Dec 5)…"
+        value={remark}
+        onChange={(e) => setRemark(e.target.value)}
+      />
+      <Button size="sm" variant="outline" onClick={save} disabled={busy || !changed}>
+        Save update
+      </Button>
+    </div>
   );
 }
 

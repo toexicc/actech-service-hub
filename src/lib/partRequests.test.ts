@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  canHaveInventoryRemark,
   initialRequestStatus,
   isDefectSettled,
   isPartsLocked,
@@ -17,6 +18,7 @@ import {
   requestTone,
   stockLevel,
   stockText,
+  visibleTicketRequests,
 } from "./partRequests";
 
 describe("initialRequestStatus", () => {
@@ -55,6 +57,27 @@ describe("request status", () => {
     expect(requestTone("Received")).toBe("ready");
     expect(requestTone("Approved")).toBe("done");
     expect(requestTone("Cancelled")).toBe("cancelled");
+  });
+
+  it("hides approved requests from the ticket Requests list", () => {
+    const rows = [
+      { id: "1", status: "Requested" },
+      { id: "2", status: "For Ordering" },
+      { id: "3", status: "Approved" },
+      { id: "4", status: "Released to technician" },
+      { id: "5", status: "Cancelled" },
+    ];
+    expect(visibleTicketRequests(rows).map((r) => r.id)).toEqual(["1", "2", "5"]);
+  });
+
+  it("enables inventory remarks only for For Ordering, Ordering and Ordered", () => {
+    expect(canHaveInventoryRemark("For Ordering")).toBe(true);
+    expect(canHaveInventoryRemark("Ordering")).toBe(true);
+    expect(canHaveInventoryRemark("Ordered")).toBe(true);
+    expect(canHaveInventoryRemark("Requested")).toBe(false);
+    expect(canHaveInventoryRemark("Received")).toBe(false);
+    expect(canHaveInventoryRemark("Approved")).toBe(false);
+    expect(canHaveInventoryRemark("Cancelled")).toBe(false);
   });
 });
 

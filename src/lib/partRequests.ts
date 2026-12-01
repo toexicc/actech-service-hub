@@ -9,6 +9,12 @@ export const REQUEST_STATUSES = ["Requested", "For Ordering", "Ordering", "Order
 /** Statuses inventory staff set by hand while a part is sourced. "Approved" only comes from approving. */
 export const MANUAL_REQUEST_STATUSES = ["Requested", "For Ordering", "Ordering", "Ordered", "Received"] as const;
 
+/** Statuses where inventory staff can leave a timeline/update remark for the requester. */
+export const ORDERING_REMARK_STATUSES = ["For Ordering", "Ordering", "Ordered"] as const;
+
+export const canHaveInventoryRemark = (status: string | null | undefined): boolean =>
+  (ORDERING_REMARK_STATUSES as readonly string[]).includes(String(status ?? ""));
+
 const CLOSED = new Set(["Approved", "Released to technician", "Cancelled"]);
 
 /** Still waiting on inventory (not approved or cancelled). */
@@ -17,6 +23,10 @@ export const isOpenRequest = (status: string | null | undefined): boolean => !CL
 /** Approved and on the ticket ("Released to technician" is the old name). */
 export const isApprovedRequest = (status: string | null | undefined): boolean =>
   status === "Approved" || status === "Released to technician";
+
+/** Requests shown in a ticket's Requests section: approved ones are already reflected on the ticket. */
+export const visibleTicketRequests = <T extends { status: string | null | undefined }>(requests: readonly T[]): T[] =>
+  requests.filter((r) => !isApprovedRequest(r.status));
 
 /** A new request waits for inventory when there's enough on hand; otherwise it needs ordering. */
 export const initialRequestStatus = (onHand: number | null | undefined, quantity: number): "Requested" | "For Ordering" =>
