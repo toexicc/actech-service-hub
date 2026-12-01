@@ -52,16 +52,16 @@ export const lineAmount = (l: QuoteLine) => round2(lineUnitPrice(l) * Math.max(1
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 /**
- * Prices are VAT-inclusive (same as the Shopee sheet):
- * Final = sum(amounts) - discount; Sub Total = Final / 1.12; VAT = Final - Sub Total.
- * When VAT is off, Sub Total = Final and VAT = 0.
+ * Prices are VAT-exclusive (matching the Service Page):
+ * Sub Total = sum(amounts) - discount; VAT = Sub Total * 0.12 (when VAT is on, else 0);
+ * Final = Sub Total + VAT.
  */
 export const quoteTotals = (p: Pick<QuotePayload, "lines" | "discount" | "vatIncluded">) => {
   const gross = round2(p.lines.reduce((s, l) => s + lineAmount(l), 0));
   const discount = round2(Math.max(0, Number(p.discount) || 0));
-  const finalAmount = round2(Math.max(0, gross - discount));
-  const subTotal = p.vatIncluded ? round2(finalAmount / (1 + VAT_RATE)) : finalAmount;
-  const vat = round2(finalAmount - subTotal);
+  const subTotal = round2(Math.max(0, gross - discount));
+  const vat = p.vatIncluded ? round2(subTotal * VAT_RATE) : 0;
+  const finalAmount = round2(subTotal + vat);
   return { gross, discount, subTotal, vat, finalAmount };
 };
 
@@ -96,7 +96,7 @@ export const lineFromService = (s: ServiceLike): QuoteLine => {
     warranty: matchWarranty(String(r.name), s.diagnosis_warranty),
   }));
   if (!solutions.length) {
-    const total = Number(s.final_cost) || Number(s.service_cost) || 0;
+    const total = Number(s.service_cost) || Number(s.final_cost) || 0;
     solutions = total > 0 ? [{ name: "Repair", cost: total, warranty: s.diagnosis_warranty ?? "" }] : [];
   }
   return {

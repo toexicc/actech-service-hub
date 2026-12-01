@@ -89,10 +89,10 @@ export const QuotationDialog = ({ open, onOpenChange, companyName, defaultCustom
           <div className="grid gap-3 sm:grid-cols-3 items-end">
             <div><Label>Discount (₱){mode === "individual" ? " — combined only" : ""}</Label><Input inputMode="decimal" disabled={mode === "individual"} value={mode === "individual" ? "0" : discount} onChange={(e) => setDiscount(e.target.value)} /></div>
             <div><Label>Warranty (overall, optional)</Label><Input value={warranty} onChange={(e) => setWarranty(e.target.value)} /></div>
-            <label className="flex items-center gap-2 text-sm pb-2"><Switch checked={vat} onCheckedChange={setVat} />Show VAT 12% (inclusive)</label>
+            <label className="flex items-center gap-2 text-sm pb-2"><Switch checked={vat} onCheckedChange={setVat} />Add VAT 12%</label>
           </div>
           <div className="rounded-lg bg-muted p-3 text-sm grid grid-cols-2 gap-1 mb-4">
-            {vat && <><span>Sub Total</span><span className="text-right">{peso(totals.subTotal)}</span><span>VAT 12%</span><span className="text-right">{peso(totals.vat)}</span></>}
+            {vat && <><span>Sub Total</span><span className="text-right">{peso(totals.subTotal)}</span><span>Add: VAT 12%</span><span className="text-right">{peso(totals.vat)}</span></>}
             <span className="font-semibold">Final Amount{mode === "individual" ? " (all documents)" : ""}</span><span className="text-right font-semibold">{peso(totals.finalAmount)}</span>
           </div>
         </div>

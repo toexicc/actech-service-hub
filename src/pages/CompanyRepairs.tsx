@@ -206,7 +206,7 @@ function CompanyDialog({ open, onOpenChange, form, setForm, onSave }: any) {
           <div><Label>TIN</Label><Input {...f("tin")} /></div>
           <div className="sm:col-span-2"><Label>Billing address</Label><Input {...f("billing_address")} /></div>
           <div className="sm:col-span-2"><Label>Notes</Label><Textarea rows={2} {...f("notes")} /></div>
-          <label className="flex items-center gap-2 text-sm"><Switch checked={form.vat_default} onCheckedChange={(v) => setForm({ ...form, vat_default: v })} />Show VAT on quotations</label>
+          <label className="flex items-center gap-2 text-sm"><Switch checked={form.vat_default} onCheckedChange={(v) => setForm({ ...form, vat_default: v })} />Add 12% VAT on quotations</label>
         </div>
         <DialogFooter className="shrink-0"><Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button><Button onClick={onSave}>Save</Button></DialogFooter>
       </DialogContent>

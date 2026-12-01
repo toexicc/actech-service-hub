@@ -15,7 +15,7 @@ const fmtDate = (iso: string) => {
 };
 
 const DISCLAIMER =
-  "*This document is not valid for claim of input tax. Prices are VAT-inclusive where VAT is shown. " +
+  "*This document is not valid for claim of input tax. 12% VAT is added where shown. " +
   "Parts are subject to availability. For queries please contact actechrepairph@gmail.com.";
 
 const FOOTER_RESERVE = 34;

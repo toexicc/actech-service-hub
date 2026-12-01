@@ -335,7 +335,7 @@ export const COMPANY_GUIDE: PageGuideContent = {
       steps: [
         "Click **New company**.",
         "Enter the company name (required), contact person, contact number, email, TIN and billing address.",
-        "Turn on **Show VAT on quotations** if this client needs VAT shown.",
+        "Turn on **Add 12% VAT on quotations** if this client needs VAT added.",
         "Click **Save**. Use **Edit** on the company page to change details later.",
       ],
     },
@@ -378,7 +378,7 @@ export const COMPANY_GUIDE: PageGuideContent = {
         "Tick the devices to include. The box beside a batch name selects the whole batch.",
         "Click **Generate quotation**.",
         "Choose **One document for all** or **One document per device**, then check each line: part(s), issue, solution, cost, quantity and warranty.",
-        "Add notes, the estimated time frame and overall warranty. Set a discount (one document for all only) and **Show VAT 12%** if needed.",
+        "Add notes, the estimated time frame and overall warranty. Set a discount (one document for all only) and **Add VAT 12%** if needed.",
         "Click **Generate & download**. The PDF downloads, it's listed under **Quotations**, and those devices change to **Quote: Quotation Sent**.",
         "The billing statement has a bordered services table and a **Conforme** signature line with the company's **Contact person** (its registered representative) printed under it, and a Date line. Keep the contact person up to date on the company.",
       ],

@@ -7,14 +7,23 @@ const line = (costs: number[], qty = 1): QuoteLine => ({
 });
 
 describe("company quotation totals", () => {
-  it("matches the Shopee sheet: 9,350 VAT-inclusive", () => {
+  it("matches the Service Page (VAT-exclusive): 7,500 minus 750 discount plus 12% VAT = 7,560", () => {
+    const t = quoteTotals({ lines: [line([3000, 3000, 1500])], discount: 750, vatIncluded: true });
+    expect(t.gross).toBe(7500);
+    expect(t.discount).toBe(750);
+    expect(t.subTotal).toBe(6750);
+    expect(t.vat).toBe(810);
+    expect(t.finalAmount).toBe(7560);
+  });
+  it("adds 12% VAT on top of subtotal with no discount", () => {
     const t = quoteTotals({ lines: [line([5850, 3500])], discount: 0, vatIncluded: true });
-    expect(t.finalAmount).toBe(9350);
-    expect(t.subTotal).toBe(8348.21);
-    expect(t.vat).toBe(1001.79);
+    expect(t.subTotal).toBe(9350);
+    expect(t.vat).toBe(1122);
+    expect(t.finalAmount).toBe(10472);
   });
   it("applies discount before VAT split and multiplies quantity", () => {
     const t = quoteTotals({ lines: [line([2900], 2)], discount: 800, vatIncluded: false });
+    expect(t.subTotal).toBe(5000);
     expect(t.finalAmount).toBe(5000);
     expect(t.vat).toBe(0);
   });
