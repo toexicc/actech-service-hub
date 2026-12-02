@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCsv, csvFilename, escapeCsvCell } from "./csvExport";
+import { buildCsv, buildSectionedCsv, csvFilename, escapeCsvCell } from "./csvExport";
 
 describe("escapeCsvCell", () => {
   it("leaves plain values untouched", () => {
@@ -47,5 +47,25 @@ describe("csvFilename", () => {
     expect(csvFilename("transactions")).toBe(
       `transactions-${new Date().toISOString().slice(0, 10)}.csv`,
     );
+  });
+});
+
+describe("buildSectionedCsv", () => {
+  it("writes titled sections separated by a blank line with a UTF-8 BOM", () => {
+    const csv = buildSectionedCsv([
+      { title: "SUMMARY", headers: ["Metric", "Value"], rows: [["Sales", 12500]] },
+      { title: "BREAKDOWN", headers: ["Method", "Amount"], rows: [["Cash", 10000], ["GCash", 2500]] },
+    ]);
+    expect(csv.startsWith("\uFEFF")).toBe(true);
+    expect(csv.slice(1).split("\n")).toEqual([
+      "SUMMARY",
+      "Metric,Value",
+      "Sales,12500",
+      "",
+      "BREAKDOWN",
+      "Method,Amount",
+      "Cash,10000",
+      "GCash,2500",
+    ]);
   });
 });

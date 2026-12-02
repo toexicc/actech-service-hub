@@ -15,7 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { useToast } from "@/hooks/use-toast";
 import { DATA_BRIDGE_URL } from "@/lib/dataBridge";
-import { csvFilename, downloadCsv } from "@/lib/csvExport";
+import { csvFilename, downloadSectionedCsv, type CsvSection } from "@/lib/csvExport";
 import { displayDate, parseManilaDate } from "@/lib/timezone";
 import {
   Search, Loader2, DollarSign, Edit, Ban, Plus, RefreshCw,
@@ -254,37 +254,6 @@ const TransactionTracker = ({ embedded = false }: { embedded?: boolean }) => {
     currentPage * itemsPerPage
   );
 
-  // Export exactly the rows the table is showing: current tab, search text,
-  // payment-mode and date filters all apply.
-  const handleDownloadCsv = () => {
-    const headers = [
-      "Transaction ID", "Date/Time", "Type", "Mode of Payment", "Service ID",
-      "Client", "Device", "Amount", "Service Cost", "Parts Cost", "Remaining",
-      "Fund Source", "Attendant", "Remarks",
-    ];
-    const rows = filteredTransactions.map((t) => ([
-      t.transactionId,
-      t.timestamp,
-      t.transactionType,
-      t.modeOfPayment,
-      t.serviceId,
-      t.name,
-      t.device,
-      parseCurrency(t.amount),
-      parseCurrency(t.serviceCost),
-      parseCurrency(t.partsCost),
-      parseCurrency(t.remaining),
-      t.fundSource || "",
-      t.attendant,
-      t.remarks,
-    ]));
-    downloadCsv({ filename: csvFilename("transactions"), headers, rows });
-    toast({
-      title: "CSV downloaded",
-      description: `${rows.length} transaction${rows.length === 1 ? "" : "s"} from the current view.`,
-    });
-  };
-
   // Filter transactions for dashboard by date range
   const dashTransactions = useMemo(() => {
     if (!dashStartDate && !dashEndDate) return transactions;
@@ -381,6 +350,88 @@ const TransactionTracker = ({ embedded = false }: { embedded?: boolean }) => {
     });
     return breakdown;
   }, [dashTransactions]);
+
+  // Export the POS summary shown on screen plus the exact filtered transactions
+  // (only real populated columns — no empty/zero placeholder columns).
+  const handleDownloadCsv = () => {
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    const from = startDate ?? dashStartDate;
+    const to = endDate ?? dashEndDate;
+    const dateLabel =
+      from && to
+        ? `${format(from, "MM/dd/yyyy")} - ${format(to, "MM/dd/yyyy")}`
+        : from
+          ? `From ${format(from, "MM/dd/yyyy")}`
+          : to
+            ? `Up to ${format(to, "MM/dd/yyyy")}`
+            : "All dates";
+
+    const includeFundSource = filteredTransactions.some((t) => Boolean(t.fundSource?.trim()));
+    const txHeaders = [
+      "Transaction ID", "Date/Time", "Service ID", "Type", "Mode of Payment",
+      "Client / Name", "Amount",
+      ...(includeFundSource ? ["Fund Source"] : []),
+      "Attendant", "Remarks",
+    ];
+    const txRows = filteredTransactions.map((t) => [
+      t.transactionId,
+      t.timestamp ? displayDate(t.timestamp, "MM/dd/yyyy hh:mm a") : "",
+      t.serviceId || "",
+      t.transactionType,
+      t.modeOfPayment,
+      t.name || "",
+      r2(parseCurrency(t.amount)),
+      ...(includeFundSource ? [t.fundSource || ""] : []),
+      t.attendant || "",
+      t.remarks || "",
+    ]);
+
+    const sections: CsvSection[] = [
+      {
+        title: "POS SUMMARY",
+        headers: ["Metric", "Value"],
+        rows: [
+          ["Date Range", dateLabel],
+          ["Tab", activeTab],
+          ...(mopFilter !== "all" ? [["Mode of Payment Filter", mopFilter]] : []),
+          ...(searchQuery.trim() ? [["Search Filter", searchQuery.trim()]] : []),
+          ["Total Sales", r2(totalSales)],
+          ["Sales (Tickets Completed in Window)", r2(salesSplit.onWindowTickets)],
+          ["Sales (Older Tickets)", r2(salesSplit.onOlderTickets)],
+          ["Total Expenses", r2(totalExpenses)],
+          ["Total Refunds", r2(totalRefunds)],
+          ["Profit", r2(profit)],
+          ["Parts Consumed", r2(totalPartsCost)],
+        ],
+      },
+      {
+        title: "FUND BALANCES",
+        headers: ["Fund", "Balance"],
+        rows: Object.entries(fundTotals).map(([fund, bal]) => [fund, r2(bal)]),
+      },
+    ];
+
+    const mopEntries = Object.entries(mopBreakdown).sort((a, b) => b[1] - a[1]);
+    if (mopEntries.length > 0) {
+      sections.push({
+        title: "SALES BY MODE OF PAYMENT",
+        headers: ["Mode of Payment", "Total"],
+        rows: mopEntries.map(([mop, total]) => [mop, r2(total)]),
+      });
+    }
+
+    sections.push({
+      title: `TRANSACTIONS (${txRows.length})`,
+      headers: txHeaders,
+      rows: txRows,
+    });
+
+    downloadSectionedCsv(csvFilename("pos-transactions"), sections);
+    toast({
+      title: "CSV downloaded",
+      description: `POS summary and ${txRows.length} transaction${txRows.length === 1 ? "" : "s"} from the current view.`,
+    });
+  };
 
   const handleEdit = (transaction: Transaction) => {
     if (userRole === "admin") {

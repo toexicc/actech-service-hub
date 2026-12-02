@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { MultiSelect } from "@/components/ui/multi-select";
 import { useServices, mapServiceRow } from "@/hooks/useServices";
 import { fetchReportPages, reportBounds, inReportPeriod as inPeriod } from "@/lib/reportData";
-import { csvFilename, downloadCsv } from "@/lib/csvExport";
+import { csvFilename, downloadSectionedCsv, type CsvSection } from "@/lib/csvExport";
 import { useClosedDates } from "@/hooks/useClosedDates";
 import { useServiceStatusLogs } from "@/hooks/useServiceStatusLogs";
 import { useStaff } from "@/hooks/useStaff";
@@ -684,61 +684,125 @@ const Reports = () => {
   }, [report]);
 
   const isLoading = loadingActive || loadingCompleted || loadingLogs || loadingTransactions || loadingExpenses;
-  const loadingTickets = loadingActive || loadingCompleted;
-  const hasTicketsToExport = report.scoped.length > 0 || report.moneyCompleted.length > 0;
+  const loadingReportData = loadingActive || loadingCompleted || loadingTransactions || loadingExpenses;
 
-  // Export the tickets behind the report: everything counted in the period by
-  // intake date, plus work completed in the period that arrived earlier.
+  // Export the full Reports & Analytics snapshot for the active period and basis.
   const handleDownloadCsv = () => {
-    const headers = [
-      "Service ID", "Client", "Contact Number", "Device Type", "Brand", "Model",
-      "Status", "Technician", "Admin Rep", "Received", "Target Date", "Completed",
-      "Final Cost", "Service Cost", "Parts Cost", "Discount", "Initial Payment",
-      "Payment Status", "Source", "Priority", "Remarks", "Counted in period by",
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    const pctStr = (cur: number, prior?: number) => {
+      if (prior === undefined) return "";
+      const d = delta(cur, prior);
+      return d === null ? "" : `${d >= 0 ? "+" : ""}${d.toFixed(1)}%`;
+    };
+    const metricRow = (label: string, cur: number, prior?: number) =>
+      prev ? [label, r2(cur), r2(prior ?? 0), pctStr(cur, prior)] : [label, r2(cur)];
+
+    const sections: CsvSection[] = [
+      {
+        title: "REPORT DETAILS",
+        headers: ["Field", "Value"],
+        rows: [
+          ["Period", period.label],
+          ["Revenue Basis", scopeBasis === "completed" ? "Completion date" : "Intake date"],
+          ["Exported", new Date().toLocaleString("en-PH", { timeZone: "Asia/Manila" })],
+        ],
+      },
+      {
+        title: "KEY METRICS",
+        headers: prev ? ["Metric", "Current Period", "Previous Period", "Change"] : ["Metric", "Current Period"],
+        rows: [
+          metricRow("Tickets Received", report.scoped.length, prev?.scoped.length),
+          metricRow("Tickets Completed (Intake Period)", report.completed.length, prev?.completed.length),
+          metricRow("Tickets Completed (Revenue Basis)", report.moneyCompleted.length, prev?.moneyCompleted.length),
+          metricRow("Tickets Active", report.active.length, prev?.active.length),
+          metricRow("Tickets Closed / Cancelled / RTO", report.closed.length, prev?.closed.length),
+          metricRow("Completion Rate (%)", report.completionRate, prev?.completionRate),
+          metricRow("Avg Turnaround (Working Hrs)", report.avgTurnaround, prev?.avgTurnaround),
+          metricRow("On-Time Delivery (%)", report.onTimeRate, prev?.onTimeRate),
+          metricRow("Cash Collected (Payment Date)", report.cashCollected, prev?.cashCollected),
+          metricRow("Billable Value of Completed Work", report.completedValue, prev?.completedValue),
+          metricRow("Refunds", report.refunds, prev?.refunds),
+          metricRow("Parts Cost", report.partsCost, prev?.partsCost),
+          metricRow("Discounts Given", report.discounts, prev?.discounts),
+          metricRow("Total Expenses", report.totalExpenses, prev?.totalExpenses),
+          metricRow("Net Revenue", report.netRevenue, prev?.netRevenue),
+          metricRow("Avg Ticket Value", report.avgTicket, prev?.avgTicket),
+        ],
+      },
     ];
-    const entries = new Map<string, { s: any; basis: string }>();
-    (report.scoped as any[]).forEach((s) => {
-      const id = String(s.serviceId ?? "");
-      if (id) entries.set(id, { s, basis: "Intake date" });
-    });
-    (report.moneyCompleted as any[]).forEach((s) => {
-      const id = String(s.serviceId ?? "");
-      if (id && !entries.has(id)) entries.set(id, { s, basis: "Completion date" });
-    });
-    if (entries.size === 0) return;
 
-    const sorted = [...entries.values()].sort((a, b) => {
-      const ta = toDate(a.s.dateReceived || a.s.timestamp)?.getTime() ?? 0;
-      const tb = toDate(b.s.dateReceived || b.s.timestamp)?.getTime() ?? 0;
-      return tb - ta;
-    });
+    if (trend.length > 0) {
+      sections.push({
+        title: "TICKET VOLUME & REVENUE TREND",
+        headers: ["Period", "Received", "Completed", "Cash Collected"],
+        rows: trend.map((t) => [t.name, t.received, t.completed, r2(t.revenue)]),
+      });
+    }
+    if (financeTrend.length > 0) {
+      sections.push({
+        title: "REVENUE, EXPENSES & NET PROFIT",
+        headers: ["Period", "Revenue", "Expenses", "Net Profit"],
+        rows: financeTrend.map((f) => [f.name, r2(f.revenue), r2(f.expenses), r2(f.net)]),
+      });
+    }
+    if (expenseMix.length > 0) {
+      sections.push({
+        title: "EXPENSES BY CATEGORY",
+        headers: ["Category", "Amount"],
+        rows: expenseMix.map((e) => [e.name, r2(e.amount)]),
+      });
+    }
+    if (technicians.length > 0) {
+      sections.push({
+        title: "TECHNICIAN LEADERBOARD",
+        headers: ["Technician", "Completed", "Active", "Revenue", "Avg Working Hrs", "On-Time %"],
+        rows: technicians.map((t) => [t.name, t.completed, t.active, r2(t.revenue), r2(t.avgHours), r2(t.onTime)]),
+      });
+    }
+    if (admins.length > 0) {
+      sections.push({
+        title: "ADMIN ASSIGNMENT LEADERBOARD",
+        headers: ["Admin", "Tickets", "Completed", "Active", "Avg Working Hrs", "On-Time %"],
+        rows: admins.map((a) => [a.name, a.tickets, a.completed, a.active, r2(a.avgHours), r2(a.onTime)]),
+      });
+    }
+    if (devices.length > 0) {
+      sections.push({
+        title: "DEVICES SERVICED",
+        headers: ["Device Type", "Tickets", "Share %"],
+        rows: devices.map((d) => [d.name, d.count, r2(d.share)]),
+      });
+    }
+    if (brands.length > 0) {
+      sections.push({
+        title: "TOP BRANDS",
+        headers: ["Brand", "Tickets", "Share %"],
+        rows: brands.map((b) => [b.name, b.count, r2(b.share)]),
+      });
+    }
+    if (statuses.length > 0) {
+      sections.push({
+        title: "WHERE TICKETS ARE NOW",
+        headers: ["Status", "Tickets", "Share %"],
+        rows: statuses.map((s) => [s.name, s.count, r2(s.share)]),
+      });
+    }
+    if (sources.length > 0) {
+      sections.push({
+        title: "SOURCES",
+        headers: ["Source", "Tickets", "Share %"],
+        rows: sources.map((s) => [s.name, s.count, r2(s.share)]),
+      });
+    }
+    if (priorities.length > 0) {
+      sections.push({
+        title: "PRIORITIES",
+        headers: ["Priority", "Tickets", "Share %"],
+        rows: priorities.map((p) => [p.name, p.count, r2(p.share)]),
+      });
+    }
 
-    const rows = sorted.map(({ s, basis }) => ([
-      String(s.serviceId ?? ""),
-      s.clientName ?? "",
-      s.contactNumber ?? "",
-      s.deviceType ?? "",
-      s.brand ?? "",
-      s.deviceModel ?? "",
-      s.status ?? "",
-      s.technician ?? "",
-      s.adminRep ?? "",
-      s.dateReceived ?? "",
-      s.targetDate ?? "",
-      s.dateCompleted ?? "",
-      Number(s.finalCost || 0),
-      Number(s.serviceCost || 0),
-      Number(s.partsCost || 0),
-      Number(s.discount || 0),
-      Number(s.initialPayment || 0),
-      s.paymentStatus ?? "",
-      s.source ?? "",
-      s.priority ?? "",
-      s.remarks ?? "",
-      basis,
-    ]));
-
-    downloadCsv({ filename: csvFilename("report-tickets"), headers, rows });
+    downloadSectionedCsv(csvFilename("report"), sections);
   };
 
   return (
@@ -861,13 +925,11 @@ const Reports = () => {
               variant="outline"
               size="sm"
               onClick={handleDownloadCsv}
-              disabled={loadingTickets || !hasTicketsToExport}
+              disabled={loadingReportData}
               title={
-                loadingTickets
-                  ? "Loading tickets for this period..."
-                  : !hasTicketsToExport
-                    ? "No tickets in this period"
-                    : "Download the tickets behind this report as CSV"
+                loadingReportData
+                  ? "Loading report data for this period..."
+                  : "Download this report as CSV"
               }
             >
               <Download className="h-4 w-4 mr-1" />
