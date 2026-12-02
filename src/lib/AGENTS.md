@@ -3,3 +3,6 @@
 - `salary_disbursements.service_allocations` records ticket membership; never infer payment solely from completion-date overlap. Legacy membership is a one-time snapshot of existing positive allocations.
 - Save salary through `save_salary_payout`, which validates live allocations and atomically saves ticket claims and one linked expense under a transaction lock; edits overwrite that expense.
 - Completed-ticket, allocation, and payout-history reads paginate with stable ordering so the API row cap cannot hide carry-forward work.
+
+# CSV exports
+- Every "Download CSV" button builds its file through `csvExport` (cell escaping, UTF-8 BOM, blob download) and exports the rows currently on screen, so downloads stay readable in Excel and match what the user sees.
