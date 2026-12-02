@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { MultiSelect } from "@/components/ui/multi-select";
 import { useServices, mapServiceRow } from "@/hooks/useServices";
 import { fetchReportPages, reportBounds, inReportPeriod as inPeriod } from "@/lib/reportData";
+import { csvFilename, downloadCsv } from "@/lib/csvExport";
 import { useClosedDates } from "@/hooks/useClosedDates";
 import { useServiceStatusLogs } from "@/hooks/useServiceStatusLogs";
 import { useStaff } from "@/hooks/useStaff";
@@ -49,6 +50,7 @@ import {
   CalendarIcon,
   Users,
   Receipt,
+  Download,
 } from "lucide-react";
 import {
   Period,
@@ -414,6 +416,7 @@ const Reports = () => {
 
     return {
       scoped,
+      moneyCompleted,
       completed,
       active,
       closed,
@@ -682,6 +685,60 @@ const Reports = () => {
 
   const isLoading = loadingActive || loadingCompleted || loadingLogs || loadingTransactions || loadingExpenses;
 
+  // Export the tickets behind the report: everything counted in the period by
+  // intake date, plus work completed in the period that arrived earlier.
+  const handleDownloadCsv = () => {
+    const headers = [
+      "Service ID", "Client", "Contact Number", "Device Type", "Brand", "Model",
+      "Status", "Technician", "Admin Rep", "Received", "Target Date", "Completed",
+      "Final Cost", "Service Cost", "Parts Cost", "Discount", "Initial Payment",
+      "Payment Status", "Source", "Priority", "Remarks", "Counted in period by",
+    ];
+    const entries = new Map<string, { s: any; basis: string }>();
+    (report.scoped as any[]).forEach((s) => {
+      const id = String(s.serviceId ?? "");
+      if (id) entries.set(id, { s, basis: "Intake date" });
+    });
+    (report.moneyCompleted as any[]).forEach((s) => {
+      const id = String(s.serviceId ?? "");
+      if (id && !entries.has(id)) entries.set(id, { s, basis: "Completion date" });
+    });
+    if (entries.size === 0) return;
+
+    const sorted = [...entries.values()].sort((a, b) => {
+      const ta = toDate(a.s.dateReceived || a.s.timestamp)?.getTime() ?? 0;
+      const tb = toDate(b.s.dateReceived || b.s.timestamp)?.getTime() ?? 0;
+      return tb - ta;
+    });
+
+    const rows = sorted.map(({ s, basis }) => ([
+      String(s.serviceId ?? ""),
+      s.clientName ?? "",
+      s.contactNumber ?? "",
+      s.deviceType ?? "",
+      s.brand ?? "",
+      s.deviceModel ?? "",
+      s.status ?? "",
+      s.technician ?? "",
+      s.adminRep ?? "",
+      s.dateReceived ?? "",
+      s.targetDate ?? "",
+      s.dateCompleted ?? "",
+      Number(s.finalCost || 0),
+      Number(s.serviceCost || 0),
+      Number(s.partsCost || 0),
+      Number(s.discount || 0),
+      Number(s.initialPayment || 0),
+      s.paymentStatus ?? "",
+      s.source ?? "",
+      s.priority ?? "",
+      s.remarks ?? "",
+      basis,
+    ]));
+
+    downloadCsv({ filename: csvFilename("report-tickets"), headers, rows });
+  };
+
   return (
     <DashboardLayout>
       <div className="p-4 md:p-6 max-w-[1400px] mx-auto">
@@ -797,6 +854,17 @@ const Reports = () => {
                 </Button>
               ))}
             </div>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleDownloadCsv}
+              disabled={isLoading}
+              title="Download the tickets behind this report as CSV"
+            >
+              <Download className="h-4 w-4 mr-1" />
+              Download CSV
+            </Button>
 
           </div>
         </div>

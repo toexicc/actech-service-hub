@@ -15,11 +15,12 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { useToast } from "@/hooks/use-toast";
 import { DATA_BRIDGE_URL } from "@/lib/dataBridge";
+import { csvFilename, downloadCsv } from "@/lib/csvExport";
 import { displayDate, parseManilaDate } from "@/lib/timezone";
 import {
   Search, Loader2, DollarSign, Edit, Ban, Plus, RefreshCw,
   ChevronLeft, ChevronRight, CreditCard, Landmark, Wallet,
-  CalendarIcon, FileText,
+  CalendarIcon, FileText, Download,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -252,6 +253,37 @@ const TransactionTracker = ({ embedded = false }: { embedded?: boolean }) => {
     (currentPage - 1) * itemsPerPage,
     currentPage * itemsPerPage
   );
+
+  // Export exactly the rows the table is showing: current tab, search text,
+  // payment-mode and date filters all apply.
+  const handleDownloadCsv = () => {
+    const headers = [
+      "Transaction ID", "Date/Time", "Type", "Mode of Payment", "Service ID",
+      "Client", "Device", "Amount", "Service Cost", "Parts Cost", "Remaining",
+      "Fund Source", "Attendant", "Remarks",
+    ];
+    const rows = filteredTransactions.map((t) => ([
+      t.transactionId,
+      t.timestamp,
+      t.transactionType,
+      t.modeOfPayment,
+      t.serviceId,
+      t.name,
+      t.device,
+      parseCurrency(t.amount),
+      parseCurrency(t.serviceCost),
+      parseCurrency(t.partsCost),
+      parseCurrency(t.remaining),
+      t.fundSource || "",
+      t.attendant,
+      t.remarks,
+    ]));
+    downloadCsv({ filename: csvFilename("transactions"), headers, rows });
+    toast({
+      title: "CSV downloaded",
+      description: `${rows.length} transaction${rows.length === 1 ? "" : "s"} from the current view.`,
+    });
+  };
 
   // Filter transactions for dashboard by date range
   const dashTransactions = useMemo(() => {
@@ -518,6 +550,16 @@ const TransactionTracker = ({ embedded = false }: { embedded?: boolean }) => {
             )}
           </div>
           <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleDownloadCsv}
+              disabled={isLoading || filteredTransactions.length === 0}
+              title="Download the transactions currently shown as CSV"
+            >
+              <Download className="h-4 w-4 mr-1" />
+              Download CSV
+            </Button>
             <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
               <RefreshCw className={`h-4 w-4 mr-1 ${isFetching ? "animate-spin" : ""}`} />
               Reload
