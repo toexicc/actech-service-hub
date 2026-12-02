@@ -15,6 +15,7 @@ export interface PickupEntry {
   notes: string | null;
   status: string;
   reschedule_reason: string | null;
+  cancel_reason?: string | null;
   rescheduled_from: string | null;
   completed_at: string | null;
   created_by_name: string | null;

@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Check, CalendarClock, LogOut, Phone, MapPin } from "lucide-react";
+import { Check, CalendarClock, XCircle, LogOut, Phone, MapPin } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
@@ -30,6 +30,8 @@ const Delivery = () => {
   const [doneEntry, setDoneEntry] = useState<PickupEntry | null>(null);
   const [doneTime, setDoneTime] = useState("");
   const [busy, setBusy] = useState(false);
+  const [cancelEntry, setCancelEntry] = useState<PickupEntry | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
 
   const dayKey = format(selected, "yyyy-MM-dd");
   const day = useMemo(() => entries.filter((e) => e.schedule_date === dayKey && e.status !== "cancelled"), [entries, dayKey]);
@@ -68,6 +70,18 @@ const Delivery = () => {
     void logPickup("pickup_rescheduled", resched.id, { client_name: resched.client_name, from: resched.schedule_date, to: newDate, reason: reason.trim() });
     toast({ title: `Moved to ${format(parseISO(newDate), "MM/dd/yyyy")}` });
     setResched(null);
+    refresh();
+  };
+
+  const doCancel = async () => {
+    if (!cancelEntry || !cancelReason.trim()) { toast({ title: "Reason is required", variant: "destructive" }); return; }
+    setBusy(true);
+    const { error } = await supabase.from("pickup_schedules").update({ status: "cancelled", cancel_reason: cancelReason.trim(), completed_at: null }).eq("id", cancelEntry.id);
+    setBusy(false);
+    if (error) { toast({ title: "Could not cancel", description: error.message, variant: "destructive" }); return; }
+    void logPickup("pickup_cancelled", cancelEntry.id, { client_name: cancelEntry.client_name, date: cancelEntry.schedule_date, reason: cancelReason.trim() });
+    toast({ title: "Cancelled" });
+    setCancelEntry(null);
     refresh();
   };
 
@@ -116,6 +130,7 @@ const Delivery = () => {
                   <div className="flex gap-2 pt-0.5">
                     <Button size="sm" className="flex-1 h-9" disabled={busy} onClick={() => openDone(e)}><Check className="h-4 w-4 mr-1" />Done</Button>
                     <Button size="sm" className="flex-1 h-9" variant="outline" onClick={() => { setResched(e); setNewDate(""); setReason(""); }}><CalendarClock className="h-4 w-4 mr-1" />Reschedule</Button>
+                    <Button size="sm" className="h-9 text-destructive" variant="outline" onClick={() => { setCancelEntry(e); setCancelReason(""); }}><XCircle className="h-4 w-4 mr-1" />Cancel</Button>
                   </div>
                 )}
               </CardContent>
@@ -153,6 +168,19 @@ const Delivery = () => {
           <DialogFooter className="shrink-0">
             <Button variant="outline" onClick={() => setResched(null)}>Close</Button>
             <Button disabled={busy} onClick={doResched}>Save</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!cancelEntry} onOpenChange={(o) => !o && setCancelEntry(null)}>
+        <DialogContent className="!flex !flex-col max-h-[95dvh]">
+          <DialogHeader className="shrink-0"><DialogTitle>Cancel {cancelEntry?.kind}</DialogTitle></DialogHeader>
+          <div className="overflow-y-auto grid gap-3 px-1">
+            <p className="text-sm text-muted-foreground">Cancel <span className="font-medium text-foreground">{cancelEntry?.client_name}</span>? Please give the reason.</p>
+            <div><Label htmlFor="cancel-reason">Reason</Label><Textarea id="cancel-reason" rows={3} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder="e.g. Client not available, wrong address" /></div>
+          </div>
+          <DialogFooter className="shrink-0">
+            <Button variant="outline" onClick={() => setCancelEntry(null)}>Close</Button>
+            <Button variant="destructive" disabled={busy || !cancelReason.trim()} onClick={doCancel}>Confirm cancel</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

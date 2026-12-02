@@ -166,6 +166,7 @@ const PickupSchedule = () => {
                   <p className="text-muted-foreground">{[e.time_window, e.city, e.address].filter(Boolean).join(" · ")}</p>
                   <p className="text-muted-foreground">{[e.service_id, e.contact_number, e.cost != null ? `₱${Number(e.cost).toLocaleString(undefined, { minimumFractionDigits: 2 })}` : null].filter(Boolean).join(" · ")}</p>
                   {e.notes && <p>{e.notes}</p>}
+                  {e.status === "cancelled" && e.cancel_reason && <p className="text-xs text-destructive">Cancelled: {e.cancel_reason}</p>}
                   {e.reschedule_reason && <p className="text-xs text-muted-foreground">Rescheduled from {e.rescheduled_from ? format(parseISO(e.rescheduled_from), "MM/dd/yyyy") : "—"}: {e.reschedule_reason}</p>}
                   <p className="!mt-2 border-t pt-2 text-xs text-muted-foreground break-words">Created by: <span className="font-medium text-foreground">{e.created_by_name?.trim() || "Not recorded"}</span></p>
                 </div>
