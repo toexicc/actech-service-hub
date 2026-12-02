@@ -684,6 +684,8 @@ const Reports = () => {
   }, [report]);
 
   const isLoading = loadingActive || loadingCompleted || loadingLogs || loadingTransactions || loadingExpenses;
+  const loadingTickets = loadingActive || loadingCompleted;
+  const hasTicketsToExport = report.scoped.length > 0 || report.moneyCompleted.length > 0;
 
   // Export the tickets behind the report: everything counted in the period by
   // intake date, plus work completed in the period that arrived earlier.
@@ -859,8 +861,14 @@ const Reports = () => {
               variant="outline"
               size="sm"
               onClick={handleDownloadCsv}
-              disabled={isLoading}
-              title="Download the tickets behind this report as CSV"
+              disabled={loadingTickets || !hasTicketsToExport}
+              title={
+                loadingTickets
+                  ? "Loading tickets for this period..."
+                  : !hasTicketsToExport
+                    ? "No tickets in this period"
+                    : "Download the tickets behind this report as CSV"
+              }
             >
               <Download className="h-4 w-4 mr-1" />
               Download CSV
