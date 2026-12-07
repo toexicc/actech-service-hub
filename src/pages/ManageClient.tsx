@@ -128,9 +128,13 @@ import {
   STATUS_OPTIONS,
   TIME_FRAME_OPTIONS,
   PRIORITY_OPTIONS,
-  DEVICE_TYPES_BY_DEPARTMENT,
   DEVICE_TYPES,
 } from "@/lib/constants";
+import {
+  buildTechnicianOptions,
+  getDeviceTypesForDepartments,
+  resolveTechnicianDepartments,
+} from "@/lib/specialCaseTechnician";
 import { describeDeviceConditions } from "@/lib/deviceConditions";
 import { handleError, withErrorHandling } from "@/lib/errorHandling";
 import { sanitizeInput, sanitizeNumber, isValidServiceId } from "@/lib/validation";
@@ -1539,10 +1543,7 @@ const ManageClient = () => {
 
       // Get ALL technicians' departments (keep duplicates so each technician's department is visible)
       const techNames = updateTechnician.split(", ").filter(Boolean);
-      const techDept = techNames
-        .map((name) => technicians.find((t) => t.name === name)?.department)
-        .filter(Boolean)
-        .join(", ");
+      const techDept = resolveTechnicianDepartments(techNames, technicians).join(", ");
       formData.append("technicianDepartment", techDept);
       formData.append("department", techDept);
       formData.append("Technician Department", techDept);
@@ -2949,47 +2950,12 @@ const ManageClient = () => {
                       </div>
 
                       <MultiSelect
-                        options={(() => {
-                          // Filter technicians based on device type
-                          const deviceType = serviceData?.deviceType;
-
-                          // Always available for special cases, regardless of device type / department
-                          const SPECIAL_CASE_TECH = "John Paul Espedido";
-                          const specialOption = {
-                            label: SPECIAL_CASE_TECH,
-                            value: SPECIAL_CASE_TECH,
-                            group: "Special Cases",
-                          };
-                          const toOption = (tech: { name: string; department: string }) => ({
-                            label: tech.name,
-                            value: tech.name,
-                            group: tech.department,
-                          });
-                          const withSpecial = (opts: { label: string; value: string; group: string }[]) => [
-                            ...(technicians.some((tech) => tech.name === SPECIAL_CASE_TECH) ? [specialOption] : []),
-                            ...opts.filter((o) => o.value !== SPECIAL_CASE_TECH),
-                          ];
-
-                          // Check if device type is in the predefined list
-                          const isPreDefinedDeviceType =
-                            deviceType && (DEVICE_TYPES as readonly string[]).includes(deviceType);
-
-                          // If no device type or custom device (not in predefined list), show all technicians
-                          if (!deviceType || !isPreDefinedDeviceType) {
-                            return withSpecial(technicians.map(toOption));
-                          }
-
-                          // Filter by department only for predefined device types,
-                          // but never hide technicians already assigned to this ticket
-                          const assignedNames = updateTechnician ? updateTechnician.split(", ") : [];
-                          const filteredTechs = technicians.filter((tech) => {
-                            if (assignedNames.includes(tech.name)) return true;
-                            const deptDeviceTypes = DEVICE_TYPES_BY_DEPARTMENT[tech.department];
-                            return deptDeviceTypes && deptDeviceTypes.includes(deviceType);
-                          });
-
-                          return withSpecial(filteredTechs.map(toOption));
-                        })()}
+                        options={buildTechnicianOptions({
+                          technicians,
+                          deviceType: serviceData?.deviceType,
+                          assignedNames: updateTechnician ? updateTechnician.split(", ") : [],
+                          specialFirst: true,
+                        })}
                         selected={updateTechnician ? updateTechnician.split(", ") : []}
                         onChange={(values) => setUpdateTechnician(values.join(", "))}
                         placeholder="Select Technicians"
@@ -3036,9 +3002,10 @@ const ManageClient = () => {
 
                               // Get selected technicians' departments
                               const selectedTechNames = updateTechnician?.split(", ").filter(Boolean) || [];
-                              const selectedTechDepartments = selectedTechNames
-                                .map((name) => technicians.find((t) => t.name === name)?.department)
-                                .filter(Boolean) as string[];
+                              const selectedTechDepartments = resolveTechnicianDepartments(
+                                selectedTechNames,
+                                technicians,
+                              );
 
                               // If no technicians selected, still show the saved device type (including custom ones)
                               if (selectedTechDepartments.length === 0) {
@@ -3065,11 +3032,7 @@ const ManageClient = () => {
                               }
 
                               // Get available device types based on selected departments
-                              let availableDeviceTypes = Array.from(
-                                new Set(
-                                  selectedTechDepartments.flatMap((dept) => DEVICE_TYPES_BY_DEPARTMENT[dept] || []),
-                                ),
-                              );
+                              let availableDeviceTypes = getDeviceTypesForDepartments(selectedTechDepartments);
 
                               // Remove "Others" from the list if it exists (we'll add it at the end)
                               availableDeviceTypes = availableDeviceTypes.filter((type) => type !== "Others");

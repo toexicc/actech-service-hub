@@ -48,7 +48,11 @@ import { technicianAllowedNextStatuses, statusRank } from "@/lib/serviceStatus";
 import { TicketPartsPanel } from "@/components/parts/TicketPartsPanel";
 import { rtoHoldUpdate, DEFAULT_RTO_ON_HOLD } from "@/lib/rtoHold";
 import { notifyHoldOrRto } from "@/lib/serviceNotifications";
-import { STATUS_OPTIONS, DEVICE_TYPES_BY_DEPARTMENT, DEVICE_TYPES } from "@/lib/constants";
+import { STATUS_OPTIONS } from "@/lib/constants";
+import {
+  buildTechnicianOptions,
+  resolveTechnicianDepartments,
+} from "@/lib/specialCaseTechnician";
 import { describeDeviceConditions } from "@/lib/deviceConditions";
 import { sanitizeNumber } from "@/lib/validation";
 import { MultiSelect } from "@/components/ui/multi-select";
@@ -814,10 +818,7 @@ const ServiceUpdate = () => {
       
       // Get ALL technicians' departments (keep duplicates so each technician's department is visible)
       const techNames = updateTechnician.split(", ").filter(Boolean);
-      const departments = techNames
-        .map(name => technicians.find(t => t.name === name)?.department)
-        .filter(Boolean)
-        .join(", ");
+      const departments = resolveTechnicianDepartments(techNames, technicians).join(", ");
       formData.append("technicianDepartment", departments);
       formData.append("department", departments);
       formData.append("Technician Department", departments);
@@ -1436,55 +1437,12 @@ const ServiceUpdate = () => {
                   </div>
 
                   <MultiSelect
-                    options={(() => {
-                      // Filter technicians based on device type
-                      const deviceType = serviceData?.deviceType;
-
-                      const unassignedOption = { label: "Unassigned", value: "unassigned", group: "Status" };
-                      // Always available for special cases, regardless of device type / department
-                      const SPECIAL_CASE_TECH = "John Paul Espedido";
-                      const specialOption = {
-                        label: SPECIAL_CASE_TECH,
-                        value: SPECIAL_CASE_TECH,
-                        group: "Special Cases",
-                      };
-
-                      // Check if device type is in the predefined list
-                      const isPreDefinedDeviceType = deviceType && 
-                        (DEVICE_TYPES as readonly string[]).includes(deviceType);
-
-                      const toOption = (tech: { name: string; department: string }) => ({
-                        label: tech.name,
-                        value: tech.name,
-                        group: tech.department,
-                      });
-
-                      // If no device type or custom device (not in predefined list), show all technicians
-                      if (!deviceType || !isPreDefinedDeviceType) {
-                        const all = technicians.map(toOption);
-                        return [
-                          unassignedOption,
-                          ...all,
-                          ...(!all.some((o) => o.value === SPECIAL_CASE_TECH) && technicians.some((tech) => tech.name === SPECIAL_CASE_TECH) ? [specialOption] : []),
-                        ];
-                      }
-
-                      // Filter by department only for predefined device types,
-                      // but never hide technicians already assigned to this ticket
-                      const assignedNames = updateTechnician ? updateTechnician.split(", ") : [];
-                      const filteredTechs = technicians.filter(tech => {
-                        if (assignedNames.includes(tech.name)) return true;
-                        const deptDeviceTypes = DEVICE_TYPES_BY_DEPARTMENT[tech.department];
-                        return deptDeviceTypes && deptDeviceTypes.includes(deviceType);
-                      });
-
-                      const filtered = filteredTechs.map(toOption);
-                      return [
-                        unassignedOption,
-                        ...filtered,
-                        ...(!filtered.some((o) => o.value === SPECIAL_CASE_TECH) && technicians.some((tech) => tech.name === SPECIAL_CASE_TECH) ? [specialOption] : []),
-                      ];
-                    })()}
+                    options={buildTechnicianOptions({
+                      technicians,
+                      deviceType: serviceData?.deviceType,
+                      assignedNames: updateTechnician ? updateTechnician.split(", ") : [],
+                      includeUnassigned: true,
+                    })}
 
                     selected={updateTechnician ? updateTechnician.split(", ") : []}
                     onChange={(values) => setUpdateTechnician(values.join(", "))}

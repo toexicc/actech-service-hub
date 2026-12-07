@@ -42,6 +42,11 @@ import { classifyStatus, isClosedStatus, isCompletedStatus, isOnHold, isOverdueE
 import { MobileFilterChips, MobileFilterSheet } from "@/components/mobile/MobileFilterSheet";
 
 import { createNotification, sendMessage } from "@/lib/notifications";
+import {
+  SPECIAL_CASE_DEPARTMENT,
+  SPECIAL_CASE_TECHNICIAN,
+  isSpecialCaseTechnician,
+} from "@/lib/specialCaseTechnician";
 
 
 interface ServiceRecord {
@@ -248,12 +253,16 @@ const ServiceTracker = () => {
 
   // Derive technicians with departments from staff data
   const techniciansWithDept = useMemo(() => {
-    return staffList
+    const list = staffList
       .filter((staff) => staff.role?.toLowerCase() === "technician")
       .map((staff) => ({
         name: staff.name,
         department: staff.department || ""
       }));
+    if (!list.some((t) => isSpecialCaseTechnician(t.name))) {
+      list.push({ name: SPECIAL_CASE_TECHNICIAN, department: SPECIAL_CASE_DEPARTMENT });
+    }
+    return list;
   }, [staffList]);
 
   // Handle URL params for status filter / tab (from dashboard clicks)
