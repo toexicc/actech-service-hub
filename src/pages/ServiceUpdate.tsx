@@ -730,7 +730,14 @@ const ServiceUpdate = () => {
     setIsHoldingRto(true);
     try {
       const { data, error } = await supabase.from("services")
-        .update({ ...rtoHoldUpdate(rtoReasonInput), last_updated: new Date().toISOString() })
+        .update({
+          ...rtoHoldUpdate(rtoReasonInput),
+          ...((updateServiceReport || updateTechnicianReport).trim()
+            ? { ai_report: updateServiceReport || updateTechnicianReport }
+            : {}),
+          ...(updateTechnicianReport.trim() ? { technician_report: updateTechnicianReport } : {}),
+          last_updated: new Date().toISOString(),
+        })
         .eq("service_id", serviceData.serviceId).select("service_id");
       if (error || !data?.length) throw new Error(error?.message || "Ticket could not be updated.");
       logTicketActivity(serviceData.serviceId, "Put On Hold instead of RTO", {
@@ -890,7 +897,7 @@ const ServiceUpdate = () => {
         ...(interim.report.trim() && !(serviceData as any).aiInterimReport
           ? { interim_created_at: new Date().toISOString() }
           : {}),
-        ai_report: updateServiceReport,
+        ai_report: updateServiceReport || updateTechnicianReport,
         internal_technician_notes: updateTechnicianNotesInternal,
         technician_report: technicianReportToPersist,
         discount: discountAmount,
