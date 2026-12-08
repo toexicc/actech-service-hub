@@ -33,10 +33,12 @@ export interface PartRequestRow {
   defect_note: string | null;
   defect_updated_at: string | null;
   defect_updated_by_name: string | null;
+  /** Purchase order the part was ordered on (set when the PO is approved). */
+  po_number: string | null;
 }
 
 const COLUMNS =
-  "id,request_id,part_id,part_name,brand,device_model,quantity,status,service_id,requested_by,requested_by_name,notes,inventory_remarks,acknowledged_at,acknowledged_by_name,approved_at,approved_by_name,cancelled_at,cancelled_reason,created_at,updated_at,kind,return_reason,after_lock,defect_status,defect_note,defect_updated_at,defect_updated_by_name";
+  "id,request_id,part_id,part_name,brand,device_model,quantity,status,service_id,requested_by,requested_by_name,notes,inventory_remarks,acknowledged_at,acknowledged_by_name,approved_at,approved_by_name,cancelled_at,cancelled_reason,created_at,updated_at,kind,return_reason,after_lock,defect_status,defect_note,defect_updated_at,defect_updated_by_name,po_number";
 
 /** Every request, newest first (Inventory → Requests and the overview). */
 export const usePartRequestsAll = () =>

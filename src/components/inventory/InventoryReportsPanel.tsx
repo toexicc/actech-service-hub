@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ClipboardList, Download, Search, TrendingUp, Warehouse } from "lucide-react";
+import { AlertTriangle, ClipboardList, Download, Search, ShoppingCart, TrendingUp, Warehouse } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,6 +17,7 @@ import { cleanDeviceModel } from "@/hooks/useServices";
 import { useStockMovements } from "./StockMovementsPanel";
 import { INVENTORY_REPORT_GUIDE } from "@/lib/pageGuides";
 import { isOpenRequest } from "@/lib/partRequests";
+import type { PrefillItem } from "@/lib/purchaseOrders";
 import {
   DAY_MS,
   ORDER_FLAG_LABEL,
@@ -88,7 +89,7 @@ function Sparkline({ values }: { values: number[] }) {
  * (parts used on tickets or taken out, minus returns); order suggestions cover the supplier lead time plus
  * the weeks of stock to keep; repair demand comes from approved replacements on tickets.
  */
-export function InventoryReportsPanel() {
+export function InventoryReportsPanel({ onCreatePo }: { onCreatePo?: (items: PrefillItem[]) => void } = {}) {
   const navigate = useNavigate();
   const [settings, setSettings] = useState(readSettings);
   const [filter, setFilter] = useState<Filter>("to_order");
@@ -240,6 +241,8 @@ export function InventoryReportsPanel() {
   const trackedSince = report.start ? formatManilaDate(new Date(report.start), "MMM d, yyyy") : null;
   const trackedDays = report.start ? Math.max(1, Math.round((Date.now() - report.start) / DAY_MS)) : 0;
   const orderable = report.rows.filter((r) => (r.flag === "order_now" || r.flag === "order_soon") && r.suggested > 0).length;
+  // "Create purchase order" uses the suggestions on screen, so a search (brand, model) narrows it to one supplier's parts.
+  const toPurchase = visible.filter((r) => (r.flag === "order_now" || r.flag === "order_soon") && r.suggested > 0);
   const fastMax = Math.max(1, ...report.fast.map((r) => r.used));
   const shown = showAll ? visible : visible.slice(0, 40);
   const demandShown = demandAll ? demand.rows : demand.rows.slice(0, 15);
@@ -396,10 +399,23 @@ export function InventoryReportsPanel() {
               Enough for {leadTimeDays} day{leadTimeDays === 1 ? "" : "s"} of lead time plus {coverWeeks} week{coverWeeks === 1 ? "" : "s"} of stock, at the rate used over the last {report.days} days, plus parts tickets are waiting for. Re-order levels are kept.
             </p>
           </div>
-          <Button size="sm" variant="outline" onClick={downloadOrderList} disabled={!orderable}>
-            <Download className="mr-1.5 h-4 w-4" />
-            Order list (CSV)
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={downloadOrderList} disabled={!orderable}>
+              <Download className="mr-1.5 h-4 w-4" />
+              Order list (CSV)
+            </Button>
+            {onCreatePo && (
+              <Button
+                size="sm"
+                onClick={() => onCreatePo(toPurchase.map((r) => ({ partId: r.partId, partName: r.partName, quantity: r.suggested })))}
+                disabled={!toPurchase.length}
+                title="Start a purchase order with the suggestions shown below"
+              >
+                <ShoppingCart className="mr-1.5 h-4 w-4" />
+                Create purchase order{toPurchase.length ? ` (${toPurchase.length})` : ""}
+              </Button>
+            )}
+          </div>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap gap-2">
@@ -479,9 +495,22 @@ export function InventoryReportsPanel() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">Waiting to be ordered for tickets</CardTitle>
-            <p className="text-xs text-muted-foreground">Part requests marked For Ordering (not in stock when they were requested).</p>
+          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 space-y-0 pb-2">
+            <div>
+              <CardTitle className="text-base">Waiting to be ordered for tickets</CardTitle>
+              <p className="text-xs text-muted-foreground">Part requests marked For Ordering (not in stock when they were requested).</p>
+            </div>
+            {onCreatePo && report.toOrder.length > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => onCreatePo(report.toOrder.map((g) => ({ partId: g.inList ? g.sku : null, partName: g.name, quantity: g.qty })))}
+                title="Parts in the parts list are linked to these tickets when the purchase order is approved"
+              >
+                <ShoppingCart className="mr-1.5 h-4 w-4" />
+                Order these
+              </Button>
+            )}
           </CardHeader>
           <CardContent>
             {report.toOrder.length === 0 ? (

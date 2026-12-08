@@ -210,6 +210,16 @@ export function PartRequestsInbox({ compact = false }: { stockByPart?: Map<strin
                       <RequestStatusBadge status={isApprovedRequest(r.status) ? "Approved" : r.status} />
                       <ReturnBadge request={r} />
                       <AfterLockBadge request={r} />
+                      {r.po_number && (
+                        <button
+                          type="button"
+                          className="rounded-full border border-warning/30 bg-warning/10 px-2 py-0.5 font-mono text-xs font-medium text-warning hover:underline"
+                          onClick={() => navigate(`/inventory-management?tab=purchase-orders&po=${encodeURIComponent(r.po_number!)}`)}
+                          title="Open the purchase order this part was ordered on"
+                        >
+                          {r.po_number}
+                        </button>
+                      )}
                       {isNew(r) && <Badge>New</Badge>}
                       {open &&
                         !ret &&

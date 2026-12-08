@@ -11,6 +11,8 @@ export interface Notification {
   createdAt: string;
   serviceId?: string;
   threadId?: string;
+  /** In-app page the notification points to (e.g. a purchase order). */
+  link?: string;
 }
 
 export interface Message {
@@ -73,6 +75,7 @@ const mapNotification = (r: any): Notification => ({
   createdAt: r.created_at ?? "",
   serviceId: r.service_id ?? undefined,
   threadId: r.thread_id ?? undefined,
+  link: r.link ?? undefined,
 });
 
 export const fetchNotifications = async (userId: string): Promise<Notification[]> => {

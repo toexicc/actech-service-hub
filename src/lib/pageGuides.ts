@@ -32,6 +32,7 @@ export const INVENTORY_GUIDE: PageGuideContent = {
         "**Overview**: what's running low, reorder suggestions, tickets waiting for parts, most-used parts and the latest stock movements.",
         "**Inventory Items**: the full parts list with quantity, re-order level and status.",
         "**Requests**: parts requested from tickets (Service Update and Manage Client) and parts asked to be taken off them (returns). **Defective** lists defective parts to send back to the supplier.",
+        "**Purchase Orders**: orders to suppliers, from draft and approval to receiving each delivery, with what was ordered, what arrived and what it cost.",
         "**Movements**: every stock change and where each part went: the ticket, client, device and technician. Changes that need approval wait here.",
         "**Reports**: fast-moving parts, weekly usage, order suggestions with a downloadable order list, parts waiting to be ordered for tickets, and repair demand by device.",
         "**Inventory Logs**: the history of added parts, edits, stock in and out, and parts used on tickets.",
@@ -45,7 +46,7 @@ export const INVENTORY_GUIDE: PageGuideContent = {
         "**Out of Stock**: the quantity is 0.",
         "**Low Stock**: the quantity is at or below the part's **Re-order** level.",
         "**In Stock**: the quantity is above the re-order level.",
-        "**On Order**: you placed an order. It stays On Order until you click **Receive**.",
+        "**On Order**: the part is on an approved purchase order (or an order placed with **Adjust**). It stays On Order until the delivery is received.",
       ],
       tips: [
         "The status updates by itself whenever the quantity changes. You never set it by hand.",
@@ -149,10 +150,14 @@ export const INVENTORY_GUIDE: PageGuideContent = {
       id: "order",
       title: "Order and receive parts",
       who: "inventory staff and management",
+      intro: "Order from suppliers with a purchase order on the **Purchase Orders** tab. Its own guide (**How it works** on that tab) walks through it.",
       steps: [
-        "Click **Adjust**, choose **Place Order** and enter how many you ordered. The part shows **On Order**; stock doesn't change yet.",
-        "When the delivery arrives, click **Receive** on the part's row.",
-        "Check the **Quantity received** (filled in with the ordered amount when it's known) and click **Receive**. Those units are added to stock and the status updates.",
+        "Make the purchase order, send it for approval, and have another manager approve it. The parts show **On Order**; stock doesn't change yet.",
+        "When the delivery arrives, open the purchase order and click **Receive delivery**. Only the quantities you enter go into stock.",
+        "Clicking **Receive** on a part that's on an open purchase order opens that purchase order, so the delivery is recorded there.",
+      ],
+      tips: [
+        "For a quick order without a purchase order: **Adjust** → **Place Order**, then **Receive** on the part's row when it arrives.",
       ],
     },
     {
@@ -421,6 +426,7 @@ export const INVENTORY_REPORT_GUIDE: PageGuideContent = {
         "Set the **Period**, your **Supplier lead time (days)** and how many weeks of stock to **Keep**. They're remembered on this device.",
         "**Suggested order** covers the lead time plus the weeks to keep, at the rate used in the period, minus what's on hand, plus parts tickets are waiting for. A part's re-order level is always kept.",
         "Click **Order list (CSV)** to download everything marked **Order now** or **Order soon** with its quantity.",
+        "Click **Create purchase order** to start a purchase order with the Order now and Order soon parts shown. Search first (a brand or model) to keep it to one supplier's parts.",
       ],
       tips: [
         "**Order now**: it runs out before a new order would arrive, it's at or below its re-order level, or tickets are waiting for it.",
@@ -432,8 +438,77 @@ export const INVENTORY_REPORT_GUIDE: PageGuideContent = {
       id: "demand",
       title: "Tickets waiting and repair demand",
       points: [
-        "**Waiting to be ordered for tickets** lists part requests marked For Ordering, grouped by part, with the tickets and how long they've waited.",
+        "**Waiting to be ordered for tickets** lists part requests marked For Ordering, grouped by part, with the tickets and how long they've waited. **Order these** starts a purchase order with them.",
         "**Repair demand by device** counts approved replacements on tickets by intake month (e.g. Battery Replacement on iPhone 13). Use it to spot parts worth stocking that aren't in the list yet.",
+      ],
+    },
+  ],
+};
+
+export const PURCHASE_ORDER_GUIDE: PageGuideContent = {
+  title: "How purchase orders work",
+  intro: "Order parts from a supplier, get the order approved, and receive what arrives. Stock only goes up when a delivery is received.",
+  sections: [
+    {
+      id: "steps",
+      title: "From draft to received",
+      points: [
+        "**Draft**: being prepared. Only drafts can be edited.",
+        "**Pending Approval**: sent to management. A manager other than the person who made it approves it.",
+        "**Ordered**: approved. Its parts show **On Order**, and new parts are added to the parts list as On Order with 0 in stock.",
+        "**Partially Completed**: some of it has arrived. **Completed**: everything has arrived.",
+        "**Closed**: part of it arrived and the rest won't be ordered. **Cancelled**: stopped before anything arrived.",
+      ],
+      tips: ["The status moves on its own as deliveries are received."],
+    },
+    {
+      id: "create",
+      title: "Make a purchase order",
+      who: "inventory staff and management",
+      steps: [
+        "Click **New purchase order**, or start from **Reports** (**Create purchase order** on the order suggestions, or **Order these** on parts waiting for tickets).",
+        "Pick the **Supplier** or type a new one. New suppliers and their contact details are saved for next time.",
+        "Add the items: search the parts list (it shows what's on hand and the last price paid) or type a new part. Enter the quantity and unit cost.",
+        "Fill in the order date, expected delivery, shipping, tax, other charges and any special instructions for the supplier. **Internal notes** are never printed.",
+        "Click **Save draft**, or **Save & send for approval** when it's ready.",
+      ],
+    },
+    {
+      id: "approve",
+      title: "Approve",
+      who: "management",
+      steps: [
+        "Open a purchase order under **To approve** (you also get a notification).",
+        "Click **Approve and mark ordered**, or **Send back** with a reason so it can be fixed.",
+      ],
+      tips: [
+        "You can't approve a purchase order you made. Another manager approves it.",
+        "Approving links tickets waiting for those parts (For Ordering) to the order: they show **Ordered**, and the technician is told.",
+      ],
+    },
+    {
+      id: "receive",
+      title: "Receive a delivery",
+      who: "inventory staff and management",
+      steps: [
+        "Open the purchase order and click **Receive delivery**.",
+        "Enter how many of each item arrived and the unit cost you actually paid. **Fill in everything still expected** fills in the rest of the order.",
+        "Add the delivery receipt or invoice number and any shipping, tax or other charges billed with it, then click **Receive**.",
+      ],
+      tips: [
+        "Only the quantities entered go into stock, through the usual stock movement log. You can't receive more than was ordered, and saving the same delivery twice adds nothing.",
+        "The part's cost is updated to the price paid. Tickets waiting for the part show **Received**, and Inventory then approves the request to put it on the ticket.",
+        "If the rest won't come, click **Close** with a reason. Tickets still waiting go back to For Ordering.",
+      ],
+    },
+    {
+      id: "costs",
+      title: "Costs and the PDF",
+      points: [
+        "**Estimated** is the items at the purchase order prices plus charges. **Received so far** is what arrived at the prices paid plus charges billed. **Still to receive** is what's left.",
+        "**Price difference** compares the prices paid with the purchase order prices for what arrived.",
+        "**PDF** and **Print** make the purchase order for the supplier, with no receiving details or internal notes. Drafts are marked as not yet approved.",
+        "Every step is in the purchase order's **Activity**, with who did it.",
       ],
     },
   ],

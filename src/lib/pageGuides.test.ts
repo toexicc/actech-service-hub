@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHECK_PARTS_GUIDE, COMPANY_GUIDE, INVENTORY_GUIDE, INVENTORY_REPORT_GUIDE, PARTS_REQUEST_GUIDE, type PageGuideContent } from "./pageGuides";
+import { CHECK_PARTS_GUIDE, COMPANY_GUIDE, INVENTORY_GUIDE, INVENTORY_REPORT_GUIDE, PARTS_REQUEST_GUIDE, PURCHASE_ORDER_GUIDE, type PageGuideContent } from "./pageGuides";
 
 const guides: [string, PageGuideContent][] = [
   ["inventory", INVENTORY_GUIDE],
@@ -7,6 +7,7 @@ const guides: [string, PageGuideContent][] = [
   ["check parts", CHECK_PARTS_GUIDE],
   ["parts requests", PARTS_REQUEST_GUIDE],
   ["inventory report", INVENTORY_REPORT_GUIDE],
+  ["purchase orders", PURCHASE_ORDER_GUIDE],
 ];
 
 for (const [name, guide] of guides) {

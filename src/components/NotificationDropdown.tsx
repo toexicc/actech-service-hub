@@ -181,6 +181,9 @@ export const NotificationDropdown = ({ userId, userRole, onOpenMessaging }: Noti
       navigate('/inventory-management?tab=movements');
     } else if (notification.type === 'part_request' && notification.title === 'New part request') {
       navigate('/inventory-management?tab=requests');
+    } else if (notification.type === 'part_request' && notification.title.startsWith('Purchase order')) {
+      // Purchase order to approve / approved / sent back / cancelled: open that purchase order.
+      navigate(notification.link?.startsWith('/inventory-management') ? notification.link : '/inventory-management?tab=purchase-orders');
     } else if (notification.type === 'part_request' || notification.type === 'others') {
       // Check if it's a transfer notification with a direct chat link
       const serviceId = notification.serviceId;

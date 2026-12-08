@@ -76,7 +76,17 @@ function LogItem({ row }: { row: ActivityLogRow }) {
   );
 }
 
-export function ActivityTimeline({ serviceId, limit = 40 }: { serviceId?: string; limit?: number }) {
+export function ActivityTimeline({
+  serviceId,
+  limit = 40,
+  partsFilter = true,
+}: {
+  /** The ticket ID, or any other logged record's ID (a purchase order number). */
+  serviceId?: string;
+  limit?: number;
+  /** Show the All / Parts switch (tickets only). */
+  partsFilter?: boolean;
+}) {
   const [rows, setRows] = useState<ActivityLogRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [take, setTake] = useState(limit);
@@ -165,7 +175,7 @@ export function ActivityTimeline({ serviceId, limit = 40 }: { serviceId?: string
       bodyClassName="p-0"
       action={
         <div className="flex items-center gap-1">
-          <div className="flex rounded-md border border-border/60 p-0.5" role="group" aria-label="Show">
+          {partsFilter && <div className="flex rounded-md border border-border/60 p-0.5" role="group" aria-label="Show">
             {([
               [false, "All"],
               [true, "Parts"],
@@ -183,7 +193,7 @@ export function ActivityTimeline({ serviceId, limit = 40 }: { serviceId?: string
                 {text}
               </button>
             ))}
-          </div>
+          </div>}
           <Button
             variant="ghost"
             size="sm"

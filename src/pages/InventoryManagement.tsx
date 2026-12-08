@@ -10,6 +10,7 @@ import { InventoryOverview } from "@/components/inventory/InventoryOverview";
 import { PartRequestsInbox } from "@/components/inventory/PartRequestsInbox";
 import { StockMovementsPanel } from "@/components/inventory/StockMovementsPanel";
 import { InventoryReportsPanel } from "@/components/inventory/InventoryReportsPanel";
+import { PurchaseOrdersPanel } from "@/components/inventory/PurchaseOrdersPanel";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -27,6 +28,8 @@ import { handleError, withErrorHandling } from "@/lib/errorHandling";
 import { useDebounce } from "@/hooks/useDebounce";
 import { sanitizeInput, sanitizeNumber, textFieldSchema } from "@/lib/validation";
 import { useInventory, useInventoryLogs, useInvalidateInventory } from "@/hooks/useInventory";
+import { usePurchaseOrders } from "@/hooks/usePurchaseOrders";
+import { onOrderByPart, type PrefillItem } from "@/lib/purchaseOrders";
 import QRCode from "qrcode";
 import DashboardLayout from "@/components/DashboardLayout";
 import { logInventoryActivity } from "@/lib/activityLogger";
@@ -87,7 +90,7 @@ type SortOrder = "asc" | "desc";
 
 const InventoryManagement = () => {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useToast();
   const userRole = sessionStorage.getItem("userRole");
   
@@ -113,10 +116,32 @@ const InventoryManagement = () => {
   // Update tab when URL params change
   useEffect(() => {
     const tabFromUrl = tabParam(searchParams.get("tab"));
-    if (tabFromUrl && ["overview", "items", "requests", "movements", "reports", "logs"].includes(tabFromUrl)) {
+    if (tabFromUrl && ["overview", "items", "requests", "purchase-orders", "movements", "reports", "logs"].includes(tabFromUrl)) {
       setActiveTab(tabFromUrl);
     }
   }, [searchParams]);
+  // Purchase orders: ?po=PO-… (links from notifications) opens that purchase order.
+  const { data: purchaseOrders = [] } = usePurchaseOrders();
+  const poOnOrder = useMemo(() => onOrderByPart(purchaseOrders), [purchaseOrders]);
+  const openPo = searchParams.get("po");
+  const setOpenPo = (poNumber: string | null) => {
+    const next = new URLSearchParams(searchParams);
+    if (poNumber) {
+      next.set("tab", "purchase-orders");
+      next.set("po", poNumber);
+      setActiveTab("purchase-orders");
+    } else {
+      next.delete("po");
+    }
+    setSearchParams(next, { replace: true });
+  };
+  // "Create purchase order" from Reports starts a new PO with those parts.
+  const [poPrefill, setPoPrefill] = useState<PrefillItem[] | null>(null);
+  const startPurchaseOrder = (items: PrefillItem[]) => {
+    setPoPrefill(items);
+    setActiveTab("purchase-orders");
+  };
+
   // Use React Query hooks for cached data fetching
   const { data: inventory = [], isLoading, refetch: refetchInventory } = useInventory();
   const { data: logs = [], isLoading: isLogsLoading, refetch: refetchLogs } = useInventoryLogs();
@@ -1703,6 +1728,7 @@ const InventoryManagement = () => {
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="items">Inventory Items</TabsTrigger>
             <TabsTrigger value="requests">Requests</TabsTrigger>
+            <TabsTrigger value="purchase-orders">Purchase Orders</TabsTrigger>
             <TabsTrigger value="movements">Movements</TabsTrigger>
             <TabsTrigger value="reports">Reports</TabsTrigger>
             {!isViewOnly && (
@@ -1719,8 +1745,16 @@ const InventoryManagement = () => {
           <TabsContent value="movements">
             <StockMovementsPanel canReview={hasInventoryAccess} />
           </TabsContent>
+          <TabsContent value="purchase-orders">
+            <PurchaseOrdersPanel
+              openPo={openPo}
+              onOpenPoChange={setOpenPo}
+              prefill={poPrefill}
+              onPrefillUsed={() => setPoPrefill(null)}
+            />
+          </TabsContent>
           <TabsContent value="reports">
-            <InventoryReportsPanel />
+            <InventoryReportsPanel onCreatePo={hasInventoryAccess ? startPurchaseOrder : undefined} />
           </TabsContent>
 
           {/* Inventory Items Tab */}
@@ -1825,6 +1859,17 @@ const InventoryManagement = () => {
                           setIsStockDialogOpen(true);
                         },
                         onReceive: (item) => {
+                          // A part on an open purchase order is received there, so the PO tracks what arrived.
+                          const open = poOnOrder.get(item.partId.toLowerCase());
+                          const target = open?.pos[open.pos.length - 1];
+                          if (target) {
+                            setOpenPo(target.po_number);
+                            toast({
+                              title: `${item.partId} is on ${target.po_number}`,
+                              description: "Receive it on the purchase order so it keeps track of what arrived.",
+                            });
+                            return;
+                          }
                           setReceivingItem(item);
                           setReceiveQty(orderedQuantityFrom(item.remarks));
                         },
