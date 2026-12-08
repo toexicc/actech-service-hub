@@ -920,6 +920,7 @@ export type Database = {
           notes: string | null
           part_id: string | null
           part_name: string | null
+          po_number: string | null
           quantity: number
           request_id: string
           requested_by: string | null
@@ -953,6 +954,7 @@ export type Database = {
           notes?: string | null
           part_id?: string | null
           part_name?: string | null
+          po_number?: string | null
           quantity?: number
           request_id: string
           requested_by?: string | null
@@ -985,6 +987,7 @@ export type Database = {
           notes?: string | null
           part_id?: string | null
           part_name?: string | null
+          po_number?: string | null
           quantity?: number
           request_id?: string
           requested_by?: string | null
@@ -1123,6 +1126,292 @@ export type Database = {
           username?: string | null
         }
         Relationships: []
+      }
+      purchase_order_lines: {
+        Row: {
+          brand: string | null
+          color: string | null
+          created_at: string
+          device_model: string | null
+          device_type: string | null
+          id: string
+          line_no: number
+          notes: string | null
+          part_id: string | null
+          part_name: string
+          po_id: string
+          quantity: number
+          received_cost: number
+          received_qty: number
+          unit_cost: number
+        }
+        ComputedFields: never
+        Insert: {
+          brand?: string | null
+          color?: string | null
+          created_at?: string
+          device_model?: string | null
+          device_type?: string | null
+          id?: string
+          line_no: number
+          notes?: string | null
+          part_id?: string | null
+          part_name: string
+          po_id: string
+          quantity: number
+          received_cost?: number
+          received_qty?: number
+          unit_cost?: number
+        }
+        Update: {
+          brand?: string | null
+          color?: string | null
+          created_at?: string
+          device_model?: string | null
+          device_type?: string | null
+          id?: string
+          line_no?: number
+          notes?: string | null
+          part_id?: string | null
+          part_name?: string
+          po_id?: string
+          quantity?: number
+          received_cost?: number
+          received_qty?: number
+          unit_cost?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_order_lines_po_id_fkey"
+            columns: ["po_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      purchase_order_receipt_lines: {
+        Row: {
+          id: string
+          line_id: string
+          part_id: string | null
+          quantity: number
+          receipt_id: string
+          unit_cost: number
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          line_id: string
+          part_id?: string | null
+          quantity: number
+          receipt_id: string
+          unit_cost?: number
+        }
+        Update: {
+          id?: string
+          line_id?: string
+          part_id?: string | null
+          quantity?: number
+          receipt_id?: string
+          unit_cost?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_order_receipt_lines_line_id_fkey"
+            columns: ["line_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_order_lines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_order_receipt_lines_receipt_id_fkey"
+            columns: ["receipt_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_order_receipts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      purchase_order_receipts: {
+        Row: {
+          id: string
+          notes: string | null
+          other_charges: number
+          po_id: string
+          receipt_key: string
+          received_at: string
+          received_by: string | null
+          received_by_name: string | null
+          reference: string | null
+          shipping_fee: number
+          tax_amount: number
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          notes?: string | null
+          other_charges?: number
+          po_id: string
+          receipt_key: string
+          received_at?: string
+          received_by?: string | null
+          received_by_name?: string | null
+          reference?: string | null
+          shipping_fee?: number
+          tax_amount?: number
+        }
+        Update: {
+          id?: string
+          notes?: string | null
+          other_charges?: number
+          po_id?: string
+          receipt_key?: string
+          received_at?: string
+          received_by?: string | null
+          received_by_name?: string | null
+          reference?: string | null
+          shipping_fee?: number
+          tax_amount?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_order_receipts_po_id_fkey"
+            columns: ["po_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      purchase_orders: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          approved_by_name: string | null
+          cancel_reason: string | null
+          cancelled_at: string | null
+          cancelled_by_name: string | null
+          close_reason: string | null
+          closed_at: string | null
+          closed_by_name: string | null
+          completed_at: string | null
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          expected_date: string | null
+          fob: string | null
+          id: string
+          internal_notes: string | null
+          notes: string | null
+          order_date: string
+          other_charges: number
+          po_number: string
+          requisitioner: string | null
+          ship_to: string | null
+          ship_via: string | null
+          shipping_fee: number
+          shipping_terms: string | null
+          status: string
+          submitted_at: string | null
+          submitted_by_name: string | null
+          supplier_address: string | null
+          supplier_contact: string | null
+          supplier_email: string | null
+          supplier_id: string | null
+          supplier_name: string
+          supplier_phone: string | null
+          tax_amount: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          approved_by_name?: string | null
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by_name?: string | null
+          close_reason?: string | null
+          closed_at?: string | null
+          closed_by_name?: string | null
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          expected_date?: string | null
+          fob?: string | null
+          id?: string
+          internal_notes?: string | null
+          notes?: string | null
+          order_date?: string
+          other_charges?: number
+          po_number: string
+          requisitioner?: string | null
+          ship_to?: string | null
+          ship_via?: string | null
+          shipping_fee?: number
+          shipping_terms?: string | null
+          status?: string
+          submitted_at?: string | null
+          submitted_by_name?: string | null
+          supplier_address?: string | null
+          supplier_contact?: string | null
+          supplier_email?: string | null
+          supplier_id?: string | null
+          supplier_name?: string
+          supplier_phone?: string | null
+          tax_amount?: number
+          updated_at?: string
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          approved_by_name?: string | null
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by_name?: string | null
+          close_reason?: string | null
+          closed_at?: string | null
+          closed_by_name?: string | null
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          expected_date?: string | null
+          fob?: string | null
+          id?: string
+          internal_notes?: string | null
+          notes?: string | null
+          order_date?: string
+          other_charges?: number
+          po_number?: string
+          requisitioner?: string | null
+          ship_to?: string | null
+          ship_via?: string | null
+          shipping_fee?: number
+          shipping_terms?: string | null
+          status?: string
+          submitted_at?: string | null
+          submitted_by_name?: string | null
+          supplier_address?: string | null
+          supplier_contact?: string | null
+          supplier_email?: string | null
+          supplier_id?: string | null
+          supplier_name?: string
+          supplier_phone?: string | null
+          tax_amount?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_orders_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       queue_entries: {
         Row: {
@@ -1899,6 +2188,49 @@ export type Database = {
         }
         Relationships: []
       }
+      suppliers: {
+        Row: {
+          address: string | null
+          contact_person: string | null
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          email: string | null
+          id: string
+          name: string
+          notes: string | null
+          phone: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          address?: string | null
+          contact_person?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          email?: string | null
+          id?: string
+          name: string
+          notes?: string | null
+          phone?: string | null
+          updated_at?: string
+        }
+        Update: {
+          address?: string | null
+          contact_person?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          email?: string | null
+          id?: string
+          name?: string
+          notes?: string | null
+          phone?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       transactions: {
         Row: {
           amount: number
@@ -2089,6 +2421,55 @@ export type Database = {
       part_line_qty: { Args: { _line: string }; Returns: number }
       parts_locked_status: { Args: { _status: string }; Returns: boolean }
       parts_no_additions_status: { Args: { _status: string }; Returns: boolean }
+      po_approve: { Args: { _id: string }; Returns: Json }
+      po_cancel: { Args: { _id: string; _reason?: string }; Returns: undefined }
+      po_close: { Args: { _id: string; _reason: string }; Returns: undefined }
+      po_estimated_total: { Args: { _po_id: string }; Returns: number }
+      po_log: {
+        Args: { _action: string; _changes?: Json; _po_number: string }
+        Returns: undefined
+      }
+      po_next_number: { Args: Record<PropertyKey, never>; Returns: string }
+      po_notify: {
+        Args: {
+          _message: string
+          _po_number: string
+          _recipients: string[]
+          _title: string
+        }
+        Returns: undefined
+      }
+      po_part_still_on_order: {
+        Args: { _exclude_po: string; _part_id: string }
+        Returns: boolean
+      }
+      po_receive: {
+        Args: {
+          _id: string
+          _lines: Json
+          _notes?: string
+          _other_charges?: number
+          _receipt_key: string
+          _reference?: string
+          _shipping_fee?: number
+          _tax_amount?: number
+        }
+        Returns: Json
+      }
+      po_release_open_items: {
+        Args: { _po_id: string; _po_number: string }
+        Returns: undefined
+      }
+      po_save_draft: { Args: { _lines: Json; _po: Json }; Returns: Json }
+      po_send_back: {
+        Args: { _id: string; _reason?: string }
+        Returns: undefined
+      }
+      po_submit: { Args: { _id: string }; Returns: undefined }
+      po_update_open: {
+        Args: { _expected_date: string; _id: string; _internal_notes: string }
+        Returns: undefined
+      }
       public_client_services: {
         Args: { _client_id: string }
         Returns: {
