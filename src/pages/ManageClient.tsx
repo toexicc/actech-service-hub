@@ -2645,7 +2645,6 @@ const ManageClient = () => {
                   {!/^(rto|cancelled|completed|on hold)/i.test(String(serviceData?.status || "")) && (
                     <TicketFlagsPanel
                       service={serviceData}
-                      canEditNote={userRole === "management" || userRole === "admin"}
                       canToggleWaitingForParts={canTogglePartFlags}
                       canToggleOrdered={canTogglePartFlags}
                       onChange={(patch) => {

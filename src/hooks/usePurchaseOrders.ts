@@ -69,7 +69,7 @@ export const useSuppliers = (enabled = true) =>
 export const useRefreshAfterPo = () => {
   const qc = useQueryClient();
   return () => {
-    [PO_QUERY_KEY, ["suppliers"], ["inventory"], ["inventoryLogs"], ["stock-movements"], ["part-requests"], ["ticket-summaries"]].forEach(
+    [PO_QUERY_KEY, ["suppliers"], ["inventory"], ["inventoryLogs"], ["stock-movements"], ["part-requests"], ["ticket-summaries"], ["ticket-parts-progress"], ["services"]].forEach(
       (queryKey) => qc.invalidateQueries({ queryKey: queryKey as unknown as string[] }),
     );
   };

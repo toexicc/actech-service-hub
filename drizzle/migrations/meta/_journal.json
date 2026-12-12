@@ -92,6 +92,27 @@
       "when": 1796184325122,
       "tag": "0012_pickup_cancel_reason",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797051439600,
+      "tag": "0013_request_inventory_registration_and_ticket_flags",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797051592248,
+      "tag": "0014_index_request_ticket_progress",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797051877439,
+      "tag": "0015_validate_requested_part_device_and_prices",
+      "breakpoints": true
     }
   ]
 }

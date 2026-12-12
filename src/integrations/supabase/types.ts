@@ -2419,6 +2419,14 @@ export type Database = {
       }
       part_line_id: { Args: { _line: string }; Returns: string }
       part_line_qty: { Args: { _line: string }; Returns: number }
+      part_request_ticket_flags: {
+        Args: { _service_id: string }
+        Returns: {
+          managed: boolean
+          ordered: boolean
+          waiting: boolean
+        }[]
+      }
       parts_locked_status: { Args: { _status: string }; Returns: boolean }
       parts_no_additions_status: { Args: { _status: string }; Returns: boolean }
       po_approve: { Args: { _id: string }; Returns: Json }
@@ -2495,6 +2503,10 @@ export type Database = {
       public_track_pin_status: {
         Args: { _service_id: string }
         Returns: string
+      }
+      register_requested_part: {
+        Args: { _part: Json; _request_id: string }
+        Returns: Json
       }
       review_stock_movement: {
         Args: { _approve: boolean; _ids: string[]; _reason?: string }

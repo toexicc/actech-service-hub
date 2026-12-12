@@ -37,6 +37,7 @@ import {
   ReturnBadge,
 } from "@/components/parts/RequestBits";
 import { cn } from "@/lib/utils";
+import { RegisterRequestedPartDialog } from "./RegisterRequestedPartDialog";
 
 export { usePartRequestsAll } from "@/hooks/usePartRequests";
 export type { PartRequestRow } from "@/hooks/usePartRequests";
@@ -65,6 +66,7 @@ export function PartRequestsInbox({ compact = false }: { stockByPart?: Map<strin
   const [search, setSearch] = useState("");
   const [approving, setApproving] = useState<PartRequestRow | null>(null);
   const [declining, setDeclining] = useState<PartRequestRow | null>(null);
+  const [registering, setRegistering] = useState<PartRequestRow | null>(null);
 
   const stock = useMemo(() => {
     const m = new Map<string, InventoryItem>();
@@ -285,6 +287,9 @@ export function PartRequestsInbox({ compact = false }: { stockByPart?: Map<strin
 
                   {open && hasInventoryAccess && (
                     <div className="flex shrink-0 flex-wrap items-center gap-2 md:max-w-[22rem] md:justify-end">
+                      {!ret && !part && (
+                        <Button size="sm" variant="outline" onClick={() => setRegistering(r)}>Add to inventory</Button>
+                      )}
                       {!r.acknowledged_at && (
                         <Button size="sm" variant="outline" onClick={() => run(() => acknowledgePartRequest(r, by), "Marked as seen")}>
                           Mark as seen
@@ -327,6 +332,7 @@ export function PartRequestsInbox({ compact = false }: { stockByPart?: Map<strin
         </div>
       </CardContent>
 
+      <RegisterRequestedPartDialog request={registering} ticket={registering?.service_id ? tickets[registering.service_id] : undefined} onOpenChange={(o) => !o && setRegistering(null)} />
       <ApproveRequestDialog request={approving} onOpenChange={(o) => !o && setApproving(null)} />
       <CancelRequestDialog request={declining} mode="decline" onOpenChange={(o) => !o && setDeclining(null)} />
     </Card>

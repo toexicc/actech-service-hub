@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/useAuth";
+import { useIsTabActive } from "@/components/workbench/TabActiveContext";
 import { InventoryOverview } from "@/components/inventory/InventoryOverview";
 import { PartRequestsInbox } from "@/components/inventory/PartRequestsInbox";
 import { StockMovementsPanel } from "@/components/inventory/StockMovementsPanel";
@@ -92,7 +93,9 @@ const InventoryManagement = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useToast();
-  const userRole = sessionStorage.getItem("userRole");
+  const { roles, rolesReady, hasInventoryAccess } = useAuth();
+  const isTabActive = useIsTabActive();
+  const userRole = roles.includes("management") ? "management" : roles.includes("admin") ? "admin" : "";
   
   // Get initial tab from URL params (the old Pre-Ordered Parts tab now lives in Requests)
   const tabParam = (tab: string | null) => (tab === "fast-moving" ? "requests" : tab);
@@ -100,26 +103,21 @@ const InventoryManagement = () => {
   const [activeTab, setActiveTab] = useState(initialTab);
   
   // Check if user is admin (view-only mode)
-  const { hasInventoryAccess } = useAuth();
   const isViewOnly = userRole === "admin" && !hasInventoryAccess;
   
   useEffect(() => {
-    if (!sessionStorage.getItem("authenticated")) {
-      navigate("/");
-    }
-    // Management has full access, admin has view-only access
-    if (userRole !== "management" && userRole !== "admin") {
-      navigate("/menu", { replace: true });
-    }
-  }, [navigate, userRole]);
-  
+    if (!isTabActive || !rolesReady) return;
+    if (userRole !== "management" && userRole !== "admin") navigate("/menu", { replace: true });
+  }, [navigate, userRole, rolesReady, isTabActive]);
+
   // Update tab when URL params change
   useEffect(() => {
+    if (!isTabActive) return;
     const tabFromUrl = tabParam(searchParams.get("tab"));
     if (tabFromUrl && ["overview", "items", "requests", "purchase-orders", "movements", "reports", "logs"].includes(tabFromUrl)) {
       setActiveTab(tabFromUrl);
     }
-  }, [searchParams]);
+  }, [searchParams, isTabActive]);
   // Purchase orders: ?po=PO-… (links from notifications) opens that purchase order.
   const { data: purchaseOrders = [] } = usePurchaseOrders();
   const poOnOrder = useMemo(() => onOrderByPart(purchaseOrders), [purchaseOrders]);

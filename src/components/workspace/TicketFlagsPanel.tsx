@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { format } from "date-fns";
-import { Loader2, Save } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { DeviceAccessoryPicker } from "@/components/DeviceAccessoryPicker";
 import { useToast } from "@/hooks/use-toast";
+import { useTicketPartsProgress } from "@/hooks/useTicketPartsProgress";
+import { useIsTabActive } from "@/components/workbench/TabActiveContext";
+import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logTicketActivity } from "@/lib/activityLogger";
 import { notifyOverdueTargetDateReview, notifyPartsAvailable, notifyWaitingForPartsOn } from "@/lib/serviceNotifications";
@@ -14,17 +14,13 @@ interface TicketFlagsPanelProps {
   service: any;
   /** Merge the saved values back into the page's ticket state. */
   onChange: (patch: Record<string, any>) => void;
-  /** Management can write the Waiting for Parts update note; others read it. */
-  canEditNote?: boolean;
   /** Only management may switch Waiting for Parts; admins see it read-only. */
   canToggleWaitingForParts?: boolean;
-  /** Technicians write their own parts update; admins/management read it. */
-  canEditTechNote?: boolean;
   /** Hide the Pre-Order switch (technician view). */
   showPreOrder?: boolean;
   /** Hide the Backjob switch (technician view). */
   showBackjob?: boolean;
-  /** Show every switch read-only (technician view) — notes stay editable per their flags. */
+  /** Show every manual switch read-only (technician view). */
   readOnlyToggles?: boolean;
   /** Only management may switch Ordered on or off. */
   canToggleOrdered?: boolean;
@@ -41,16 +37,14 @@ const actorName = () => {
 };
 
 /**
- * Waiting for Parts (toggle + shared update notes), Ordered, Pre-Order and
+ * Request-driven Waiting for Parts and Ordered, plus manual Pre-Order and
  * Backjob flags. Shared by /manage-client and /service-update so every role sees
  * the same state.
  */
 export function TicketFlagsPanel({
   service,
   onChange,
-  canEditNote = false,
   canToggleWaitingForParts = true,
-  canEditTechNote = false,
   showPreOrder = true,
   showBackjob = true,
   readOnlyToggles = false,
@@ -58,6 +52,20 @@ export function TicketFlagsPanel({
 }: TicketFlagsPanelProps) {
   const { toast } = useToast();
   const serviceId: string = service?.serviceId || "";
+  const active = useIsTabActive();
+  const qc = useQueryClient();
+  const progress = useTicketPartsProgress(serviceId, active);
+  const automaticParts = !!progress.data?.managed;
+  const current = useRef({ service, onChange });
+  current.current = { service, onChange };
+  useEffect(() => {
+    const p = progress.data;
+    if (!p) return;
+    const {service: s, onChange: update} = current.current;
+    if (!!s?.waitingForParts !== p.waitingForParts || !!s?.partsOrdered !== p.partsOrdered) {
+      update({waitingForParts:p.waitingForParts,partsOrdered:p.partsOrdered});
+    }
+  }, [progress.data, progress.dataUpdatedAt]);
   const [busyParts, setBusyParts] = useState(false);
   const [busyBackjob, setBusyBackjob] = useState(false);
   const [busyPreOrder, setBusyPreOrder] = useState(false);
@@ -121,19 +129,6 @@ export function TicketFlagsPanel({
       setBusyAcc(false);
     }
   };
-  const [savingNote, setSavingNote] = useState(false);
-  const [savingTechNote, setSavingTechNote] = useState(false);
-  const [note, setNote] = useState<string>(service?.waitingPartsNote || "");
-  const [techNote, setTechNote] = useState<string>(service?.waitingPartsNoteTech || "");
-
-  useEffect(() => {
-    setNote(service?.waitingPartsNote || "");
-  }, [serviceId, service?.waitingPartsNote]);
-
-  useEffect(() => {
-    setTechNote(service?.waitingPartsNoteTech || "");
-  }, [serviceId, service?.waitingPartsNoteTech]);
-
   const notifyInfo = {
     serviceId,
     clientName: service?.clientName || "",
@@ -145,7 +140,7 @@ export function TicketFlagsPanel({
   };
 
   const toggleWaitingForParts = async (next: boolean) => {
-    if (!serviceId || busyParts) return;
+    if (!serviceId || busyParts || automaticParts) return;
     setBusyParts(true);
     try {
       const { error } = await supabase
@@ -154,16 +149,16 @@ export function TicketFlagsPanel({
         .eq("service_id", serviceId);
       if (error) throw new Error(error.message);
       onChange({ waitingForParts: next });
+      qc.invalidateQueries({queryKey:["ticket-parts-progress",serviceId]});
       const by = actorName();
       logTicketActivity(
         serviceId,
         next ? "Waiting for Parts turned on" : "Waiting for Parts turned off",
-        note ? { "Parts update": note } : undefined,
       );
       // Ordered keeps the parts pause alive, so only the last flag to go off
       // resumes the repair, notifies staff and arms the target-date review.
       const stillPaused = !next && !!service?.partsOrdered;
-      if (next) await notifyWaitingForPartsOn(notifyInfo, by, note);
+      if (next) await notifyWaitingForPartsOn(notifyInfo, by, "");
       else if (!stillPaused) {
         await notifyPartsAvailable(notifyInfo, by);
         await notifyOverdueTargetDateReview(notifyInfo, "waiting for parts");
@@ -189,7 +184,7 @@ export function TicketFlagsPanel({
 
   /** Parts already ordered — clears Waiting for Parts so the repair resumes. */
   const toggleOrdered = async (next: boolean) => {
-    if (!serviceId || busyOrdered) return;
+    if (!serviceId || busyOrdered || automaticParts) return;
     setBusyOrdered(true);
     try {
       const clearWaiting = next && !!service?.waitingForParts;
@@ -203,6 +198,7 @@ export function TicketFlagsPanel({
         .eq("service_id", serviceId);
       if (error) throw new Error(error.message);
       onChange({ partsOrdered: next, ...(clearWaiting ? { waitingForParts: false } : {}) });
+      qc.invalidateQueries({queryKey:["ticket-parts-progress",serviceId]});
       logTicketActivity(serviceId, next ? "Marked as Ordered" : "Ordered flag removed");
       // Turning Ordered on keeps the parts pause running (it only replaces the
       // Waiting for Parts flag), so the resume alert waits until both are off.
@@ -251,58 +247,6 @@ export function TicketFlagsPanel({
       });
     } finally {
       setBusyPreOrder(false);
-    }
-  };
-
-  const saveNote = async () => {
-    if (!serviceId || savingNote) return;
-    setSavingNote(true);
-    try {
-      const before = service?.waitingPartsNote || "";
-      const { error } = await supabase
-        .from("services")
-        .update({ waiting_parts_note: note, last_updated: new Date().toISOString() } as any)
-        .eq("service_id", serviceId);
-      if (error) throw new Error(error.message);
-      onChange({ waitingPartsNote: note });
-      logTicketActivity(serviceId, "Waiting for Parts update saved", {
-        "Parts update": { from: before || "(empty)", to: note || "(empty)" },
-      });
-      toast({ title: "Parts update saved", description: "Everyone on this ticket can now see it." });
-    } catch (e) {
-      toast({
-        title: "Save failed",
-        description: e instanceof Error ? e.message : "Could not save the parts update.",
-        variant: "destructive",
-      });
-    } finally {
-      setSavingNote(false);
-    }
-  };
-
-  const saveTechNote = async () => {
-    if (!serviceId || savingTechNote) return;
-    setSavingTechNote(true);
-    try {
-      const before = service?.waitingPartsNoteTech || "";
-      const { error } = await supabase
-        .from("services")
-        .update({ waiting_parts_note_tech: techNote, last_updated: new Date().toISOString() } as any)
-        .eq("service_id", serviceId);
-      if (error) throw new Error(error.message);
-      onChange({ waitingPartsNoteTech: techNote });
-      logTicketActivity(serviceId, "Technician parts update saved", {
-        "Technician parts update": { from: before || "(empty)", to: techNote || "(empty)" },
-      });
-      toast({ title: "Technician parts update saved" });
-    } catch (e) {
-      toast({
-        title: "Save failed",
-        description: e instanceof Error ? e.message : "Could not save the parts update.",
-        variant: "destructive",
-      });
-    } finally {
-      setSavingTechNote(false);
     }
   };
 
@@ -362,7 +306,9 @@ export function TicketFlagsPanel({
           <div>
             <p className="text-sm font-semibold">Waiting for Parts</p>
             <p className="text-xs text-muted-foreground">
-              {service?.waitingForParts
+              {automaticParts
+                ? "Updated automatically from all part requests. Received parts stay paused until Approve & add."
+                : service?.waitingForParts
                 ? "Repair paused — parts/supplies are being procured. Turnaround time is not counting."
                 : canToggleWaitingForParts && !readOnlyToggles
                   ? "Turn on when the repair is paused while parts/supplies are being procured."
@@ -370,8 +316,9 @@ export function TicketFlagsPanel({
             </p>
           </div>
           <Switch
+            aria-label="Waiting for Parts"
             checked={!!service?.waitingForParts}
-            disabled={busyParts || !canToggleWaitingForParts || readOnlyToggles}
+            disabled={automaticParts || progress.isLoading || busyParts || !canToggleWaitingForParts || readOnlyToggles}
             onCheckedChange={toggleWaitingForParts}
           />
         </div>
@@ -380,77 +327,18 @@ export function TicketFlagsPanel({
           <div>
             <p className="text-sm font-semibold">Ordered</p>
             <p className="text-xs text-muted-foreground">
-              {service?.partsOrdered
+              {automaticParts
+                ? "On while any request is Ordered. Mixed waiting and ordered requests can keep both flags on."
+                : service?.partsOrdered
                 ? "The parts for this ticket have been ordered."
                 : canToggleOrdered && !readOnlyToggles
                   ? "Turn on once the parts have been ordered — this switches Waiting for Parts off."
                   : "Only management or inventory staff can switch this on or off."}
             </p>
           </div>
-          <Switch checked={!!service?.partsOrdered} disabled={busyOrdered || readOnlyToggles || !canToggleOrdered} onCheckedChange={toggleOrdered} />
+          <Switch aria-label="Ordered" checked={!!service?.partsOrdered} disabled={automaticParts || progress.isLoading || busyOrdered || readOnlyToggles || !canToggleOrdered} onCheckedChange={toggleOrdered} />
         </div>
 
-        {canEditNote ? (
-          <div className="space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Parts update (visible to all roles)
-            </p>
-            <Textarea
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              rows={2}
-              placeholder="e.g. Screen ordered 08/14, ETA 3 days from supplier."
-            />
-            <Button size="sm" variant="outline" onClick={saveNote} disabled={savingNote}>
-              {savingNote ? (
-                <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Save className="mr-2 h-3.5 w-3.5" />
-              )}
-              Save parts update
-            </Button>
-          </div>
-        ) : (
-          ((service?.waitingPartsNote || "").trim() || readOnlyToggles) && (
-            <div className="rounded-lg border border-border/60 bg-background/70 p-2">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Parts update
-              </p>
-              <p className="text-xs text-foreground whitespace-pre-wrap">{(service?.waitingPartsNote || "").trim() || "No update from admin yet."}</p>
-            </div>
-          )
-        )}
-
-        {canEditTechNote ? (
-          <div className="space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Technician parts update
-            </p>
-            <Textarea
-              value={techNote}
-              onChange={(e) => setTechNote(e.target.value)}
-              rows={2}
-              placeholder="e.g. Board needs the IC that is out of stock — checked 09/20."
-            />
-            <Button size="sm" variant="outline" onClick={saveTechNote} disabled={savingTechNote}>
-              {savingTechNote ? (
-                <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Save className="mr-2 h-3.5 w-3.5" />
-              )}
-              Save technician update
-            </Button>
-          </div>
-        ) : (
-          (service?.waitingPartsNoteTech || "").trim() && (
-            <div className="rounded-lg border border-border/60 bg-background/70 p-2">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Technician parts update
-              </p>
-              <p className="text-xs text-foreground whitespace-pre-wrap">{service.waitingPartsNoteTech}</p>
-            </div>
-          )
-        )}
       </div>
 
       {showBackjob && (

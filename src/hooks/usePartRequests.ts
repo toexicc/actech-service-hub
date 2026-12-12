@@ -85,6 +85,8 @@ export const useRefreshAfterRequest = () => {
     qc.invalidateQueries({ queryKey: ["inventoryLogs"] });
     qc.invalidateQueries({ queryKey: ["stock-movements"] });
     qc.invalidateQueries({ queryKey: ["ticket-summaries"] });
+    qc.invalidateQueries({ queryKey: ["ticket-parts-progress"] });
+    qc.invalidateQueries({ queryKey: ["services"] });
   };
 };
 

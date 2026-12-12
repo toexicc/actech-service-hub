@@ -1390,7 +1390,6 @@ const ServiceUpdate = () => {
                     showBackjob={false}
                     readOnlyToggles={userRole === "technician"}
                     canToggleOrdered={canTogglePartFlags}
-                    canEditTechNote
                   />
                 )}
 

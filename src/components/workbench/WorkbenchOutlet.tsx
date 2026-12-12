@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import { useWorkbench } from "./WorkbenchContext";
 import { findWorkbenchRoute } from "./workbenchRoutes";
 import { TabActiveContext } from "./TabActiveContext";
+import { workbenchPageKey } from "@/lib/workbenchPageKey";
 
 // Max simultaneously mounted tabs (memory guardrail). Home is always kept.
 const MAX_MOUNTED = 12;
@@ -20,7 +21,7 @@ export function WorkbenchOutlet() {
   // Include the query string: record pages (e.g. /manage-client?serviceId=X)
   // are distinct instances. Keying by pathname alone made two different
   // tickets share one mounted tree, mixing their data.
-  const activePath = location.pathname + location.search;
+  const activePath = workbenchPageKey(location.pathname + location.search);
 
   // Per-URL element cache. Freeze element on first insert so re-renders of
   // this outlet never swap it, preserving the mounted React tree.
@@ -34,15 +35,16 @@ export function WorkbenchOutlet() {
 
   // Ensure each open tab whose path is a workbench route has an entry.
   for (const t of tabs) {
-    if (cacheRef.current.has(t.path)) continue;
+    const pageKey = workbenchPageKey(t.path);
+    if (cacheRef.current.has(pageKey)) continue;
     const r = findWorkbenchRoute(t.path.split("?")[0]);
-    if (r) cacheRef.current.set(t.path, r.element);
+    if (r) cacheRef.current.set(pageKey, r.element);
   }
 
   // Evict entries whose tab was closed (keep the active path regardless).
   for (const p of Array.from(cacheRef.current.keys())) {
     if (p === activePath) continue;
-    const stillOpen = tabs.some((tab) => tab.path === p);
+    const stillOpen = tabs.some((tab) => workbenchPageKey(tab.path) === p);
     if (!stillOpen) cacheRef.current.delete(p);
   }
 

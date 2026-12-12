@@ -21,3 +21,7 @@
 - [x] Keep current dashboard metric cards; do not restore Pending Inquiries.
 - [x] Automatically carry undisbursed completed tickets into later cutoffs, with ticket-level payout tracking and no duplicate expenses.
 - [x] Verify carry-forward, historical locking, shared-service corrections, and cutoff navigation (10 tests; temporary signed-in Management payout, edit, payslip and next-cutoff exclusion checked; test data removed).
+- [x] Fix Purchase Orders draft editing without leaving Inventory.
+- [x] Complete missing inventory parts directly from ticket requests, preserving request history.
+- [x] Automatically synchronize ticket Waiting for Parts / Ordered from all request progress and remove duplicate update fields.
+- [x] Verify purchase-order editing, part registration and flag synchronization (59 tests; desktop draft edit/save, create/link/approve parts, mobile linking, live flags, closed-stage and server-validation checks; temporary data removed).

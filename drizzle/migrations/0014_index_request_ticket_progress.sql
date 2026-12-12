@@ -1,0 +1,2 @@
+CREATE INDEX IF NOT EXISTS part_requests_ticket_progress_idx ON public.part_requests (service_id, kind, status);
+CREATE INDEX IF NOT EXISTS inventory_parts_sku_lower_idx ON public.inventory_parts (lower(part_id));

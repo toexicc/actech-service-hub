@@ -6,3 +6,6 @@
 
 # CSV exports
 - Every "Download CSV" button builds its file through `csvExport` (cell escaping, UTF-8 BOM, blob download) and exports the rows currently on screen, so downloads stay readable in Excel and match what the user sees.
+
+# Request-driven parts progress
+- `part_request_ticket_flags` and request-sync/service-guard triggers aggregate every addition request, ignore returns, keep Received waiting until approval, and do not pause closed tickets. `requestedPart` tests mirror this rule; manual service writes cannot override managed flags.
