@@ -74,11 +74,13 @@ export const INVENTORY_GUIDE: PageGuideContent = {
       steps: [
         "Open the ticket: technicians in **Service Update**, admin and management in **Manage Client**, and find **Parts**.",
         "Search the part (or **Scan** its QR label) and check the stock, then click **Request**, set the quantity and **Send request**.",
-        "Inventory staff approve it in **Requests**. That takes the stock and adds the part to the ticket's parts used.",
+        "Inventory staff approve it in **Requests**. That takes the stock and adds the part under **On this ticket**; approved additions no longer appear in the ticket's Requests list.",
       ],
       tips: [
         "Parts aren't added to a ticket by hand anymore: every part goes through a request, or inventory's **Assign to Ticket**.",
         "Out-of-stock parts can still be requested. They come in as **For Ordering** so inventory orders them.",
+        "Can't find the part? Send a not-in-list request. Inventory can complete its details with **Add to inventory** on that same request, without deleting and requesting it again.",
+        "**Waiting for Parts** and **Ordered** follow inventory's request progress automatically. Arrival alone doesn't resume the repair: inventory must approve the parts onto the ticket, and all outstanding requests must be resolved.",
         "To take a part off a ticket (not used, wrong entry or defective), click **Return** beside it in the ticket's **Parts** section. Inventory staff or management approve it.",
         "From **Done Repair - Under Observation** onward the ticket's parts are locked: changes still go through a request or return, and someone other than the person who asked approves them.",
       ],
@@ -167,14 +169,16 @@ export const INVENTORY_GUIDE: PageGuideContent = {
       steps: [
         "New requests and returns show in **Requests** with a **New** badge, plus the ticket, client, device and how many are on hand. Click **Mark as seen** so the requester knows you have it. **Waiting** shows everything not done yet.",
         "In stock: click **Approve & add**, check the part and quantity, then **Approve & add to ticket**. The stock goes down and the part is added to the ticket's parts used.",
-        "Not in stock: move the request along with its status menu (For Ordering, Ordering, Ordered). When the part arrives, receive the stock in **Inventory Items**, set the request to **Received**, then approve it.",
+        "Not in stock: move the request along with its status menu (**For Ordering**, **Ordering**, **Ordered**). Receive deliveries through the linked **Purchase Order**, or receive stock in **Inventory Items** for orders without a purchase order. The linked purchase order updates the request to **Received**; otherwise set it to **Received**, then approve it.",
         "A request typed in by name has no SKU: click **Add to inventory**, complete its details and **Add part & link request**. Enter stock actually on hand (0 if it has not arrived). An existing SKU lets you **Link existing part** without duplicating it.",
+        "For **For Ordering**, **Ordering** or **Ordered**, type an ETA, supplier update or other remark in the request's update box and click **Save update**. The requester sees it as **Inventory update** on the ticket and is notified; the change is logged in **Activity**.",
         "Returns have a **Return** badge with the reason (**Not used**, **Wrong entry** or **Defective**). Click **Approve return**: the part comes off the ticket and its cost comes off the parts cost. Not used and wrong entry go back into stock; defective parts don't, and go on the **Defective** list.",
         "In **Defective**, set where each part is (**Sent to supplier**, **Replaced**, **Credited** or **Disposed**), add a note such as the courier or supplier reference, and click **Save**.",
         "Click **Decline** for a request or return you won't approve. The reason goes to the requester.",
       ],
       tips: [
         "The requester is notified when you approve, decline or change the status.",
+        "Adding or linking the inventory part keeps the original request and history. It does not add the part to the ticket: use **Approve & add** separately when stock is ready.",
         "Ticket **Waiting for Parts** and **Ordered** update automatically from all requests. **Received** stays paused until **Approve & add**. Mixed waiting and ordered requests can keep both flags on. Use the request update box for timelines, not separate ticket parts notes.",
         "Approval is blocked when there isn't enough stock, so the count never goes below zero.",
         "**After repair done** marks a request or return made after the ticket's parts were locked. On a locked ticket the person who asked can't approve it: another inventory staff member or management does.",
@@ -219,6 +223,7 @@ export const PARTS_REQUEST_GUIDE: PageGuideContent = {
         "Requests are sent right away. You don't need to click **Update**.",
         "Not in the list? Click **Can't find it? Request a part that's not in the list** and type the part's name.",
         "If there isn't enough in stock, the request goes in as **Needs ordering** so inventory orders it.",
+        "For a not-in-list request, inventory completes the part's details or links an existing SKU from Inventory → **Requests**. Keep the original request; you don't need to cancel it and send another.",
       ],
     },
     {
@@ -228,11 +233,27 @@ export const PARTS_REQUEST_GUIDE: PageGuideContent = {
         "**Waiting for inventory**: it's in stock and waiting for inventory staff to approve it.",
         "**Needs ordering**, **Being ordered**, **Ordered**: there isn't enough in stock yet, and inventory is getting it.",
         "**Arrived, waiting for inventory to release it**: it's in, and inventory approves it next.",
-        "**Approved, on this ticket**: it's out of stock and listed under **On this ticket**.",
+        "Approved additions move out of **Requests** and into **On this ticket**. Approval deducts their quantity from inventory; it doesn't necessarily mean the part is out of stock.",
         "**Cancelled**: you cancelled it, or inventory declined it. The reason is shown.",
         "Returns: **Waiting for approval**, then **Approved, taken off this ticket**.",
       ],
-      tips: ["You get a notification when your request is approved, declined or changes status."],
+      tips: [
+        "You get a notification when your request is approved, declined or changes status. Inventory's saved remarks show as **Inventory update** on the request.",
+      ],
+    },
+    {
+      id: "progress",
+      title: "Automatic Waiting for Parts and Ordered",
+      points: [
+        "Once the ticket has part requests, these switches follow the requests automatically instead of being changed by hand.",
+        "**Waiting for Parts** stays on for requests waiting for inventory, needing ordering, being ordered, or arrived but not yet approved onto the ticket.",
+        "**Ordered** stays on while any request is Ordered. If some parts are ordered and others are still waiting, both switches can be on.",
+        "**Received** means the part arrived, not that it was released to the ticket. The repair stays paused until **Approve & add** and all outstanding addition requests are resolved.",
+        "Returns don't pause the repair. Closed tickets aren't put back on hold by request progress.",
+      ],
+      tips: [
+        "There is no separate parts-update field on the ticket anymore. Read **Inventory update** on the request and **Activity** → **Parts** for updates and history.",
+      ],
     },
     {
       id: "change",
@@ -264,6 +285,7 @@ export const PARTS_REQUEST_GUIDE: PageGuideContent = {
       steps: [
         "Click **Approve & add** on a request (here or in Inventory → **Requests**).",
         "Check the part and quantity. For a request typed in by name, search and pick the inventory part to give.",
+        "If the part doesn't exist yet, open Inventory → **Requests**, click **Add to inventory**, fill in its details and actual **Stock on hand**, then **Add part & link request**. Enter an existing **Part ID / SKU** to **Link existing part** instead.",
         "Click **Approve & add to ticket**. The stock goes down, the part is added to the ticket's parts used, and the requester is told.",
         "For a return, click **Approve return**. Not used and wrong entry go back into stock; defective parts go on the **Defective** list in Inventory → Requests.",
       ],
@@ -278,6 +300,7 @@ export const PARTS_REQUEST_GUIDE: PageGuideContent = {
       title: "Who did what (ticket Activity)",
       points: [
         "Every request, return, approval, decline and direct add from Inventory is written to the ticket's **Activity** with the person's name and role: who asked, who approved, the reason, and the parts before → after.",
+        "Inventory remarks and automatic parts-progress changes are logged too, so the ticket keeps a history of ordering and arrival updates.",
         "Click **Parts** at the top of **Activity** to see only parts entries. Click **Details** on an entry for the full record.",
       ],
     },
@@ -385,6 +408,7 @@ export const COMPANY_GUIDE: PageGuideContent = {
         "Click **Generate quotation**.",
         "Choose **One document for all** or **One document per device**, then check each line: part(s), issue, solution, cost, quantity and warranty.",
         "Add notes, the estimated time frame and overall warranty. Set a discount (one document for all only) and **Add VAT 12%** if needed.",
+        "VAT is added on top of the discounted subtotal, matching the Service Page: ₱6,750.00 subtotal + ₱810.00 VAT = ₱7,560.00 final amount. With VAT off, the final amount is the discounted subtotal.",
         "Click **Generate & download**. The PDF downloads, it's listed under **Quotations**, and those devices change to **Quote: Quotation Sent**.",
         "The billing statement has a bordered services table and a **Conforme** signature line with the company's **Contact person** (its registered representative) printed under it, and a Date line. Keep the contact person up to date on the company.",
       ],
@@ -475,6 +499,19 @@ export const PURCHASE_ORDER_GUIDE: PageGuideContent = {
       ],
     },
     {
+      id: "edit",
+      title: "Edit a draft or correct an order",
+      who: "inventory staff and management",
+      steps: [
+        "Open **Drafts** and click the purchase order to open its details, then click **Edit**. The editor stays inside Inventory Management.",
+        "Change the supplier, items, quantities, prices or other details, then click **Save draft** to replace the saved draft, or **Save & send for approval** when ready.",
+        "For **Pending Approval**, use **Take back to draft** on your own order, or have management **Send back** the order with a reason. Edit the draft and send it again.",
+      ],
+      tips: [
+        "Ordered items and prices aren't editable as a draft. On an open approved order, **Expected date and notes** updates its delivery date and internal notes; record actual quantities and costs through **Receive delivery**.",
+      ],
+    },
+    {
       id: "approve",
       title: "Approve",
       who: "management",
@@ -498,7 +535,7 @@ export const PURCHASE_ORDER_GUIDE: PageGuideContent = {
       ],
       tips: [
         "Only the quantities entered go into stock, through the usual stock movement log. You can't receive more than was ordered, and saving the same delivery twice adds nothing.",
-        "The part's cost is updated to the price paid. Tickets waiting for the part show **Received**, and Inventory then approves the request to put it on the ticket.",
+        "The part's cost is updated to the price paid. Linked ticket requests show **Received**, and Inventory then uses **Approve & add** to put the part on the ticket. Received keeps the ticket waiting; all outstanding addition requests must be resolved before both parts flags turn off.",
         "If the rest won't come, click **Close** with a reason. Tickets still waiting go back to For Ordering.",
       ],
     },
